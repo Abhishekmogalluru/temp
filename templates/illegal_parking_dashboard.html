@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+{% block title %}Illegal Parking Detection | SmartTraffic{% endblock %}
+{% block heading %}Illegal Parking Detection{% endblock %}
+{% block content %}
+
+<section class="welcome">
+  <div>
+    <span class="eyebrow">PHASE 6 · PARKING ENFORCEMENT</span>
+    <h2>Parking-Prohibited Zone Monitoring</h2>
+    <p>
+      Vehicles detected inside administrator-configured restricted zones are tracked over time.
+      A vehicle is flagged only as a <strong>possible violation</strong> when it remains
+      stationary for at least the zone's waiting duration. Moving vehicles and brief stops are ignored.
+    </p>
+  </div>
+  <a class="button secondary" href="{{ url_for('illegal_parking_history') }}">View history</a>
+</section>
+
+<section class="stats-grid">
+  <article class="stat-card stat-warning">
+    <span class="stat-label">Configured Parking Zones</span>
+    <strong>{{ zones|length }}</strong>
+    <span class="stat-foot">Administrator-defined polygons</span>
+  </article>
+  <article class="stat-card stat-alert">
+    <span class="stat-label">Possible Violations</span>
+    <strong>{{ counts.get('Total', 0) }}</strong>
+    <span class="stat-foot">Unverified detections awaiting review</span>
+  </article>
+  <article class="stat-card">
+    <span class="stat-label">Pending Review</span>
+    <strong>{{ counts.get('Pending Review', 0) }}</strong>
+    <span class="stat-foot">Awaiting administrator decision</span>
+  </article>
+  <article class="stat-card stat-success">
+    <span class="stat-label">Confirmed</span>
+    <strong>{{ counts.get('Confirmed', 0) }}</strong>
+    <span class="stat-foot">Verified illegal parking events</span>
+  </article>
+</section>
+
+{% if session.get('role') == 'admin' %}
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">ADMINISTRATOR TOOL</span>
+      <h2>Restricted Parking Zones</h2>
+    </div>
+    <a class="button primary" href="{{ url_for('illegal_parking_configure') }}">＋ Configure zones</a>
+  </div>
+
+  {% if zones %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Zone</th>
+          <th>Description</th>
+          <th>Minimum Parking Duration</th>
+          <th>Polygon Points</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for zone in zones %}
+        <tr>
+          <td><strong>{{ zone.zone_name }}</strong></td>
+          <td>{{ zone.zone_name_en or '—' }}</td>
+          <td>{{ zone.waiting_duration }} s ({{ (zone.waiting_duration / 60)|round(1) }} min)</td>
+          <td><code style="font-size: 11px;">{{ zone.polygon_points }}</code></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">🗺️</div>
+    <h3>No parking zones configured</h3>
+    <p>Illegal parking detection stays disabled until at least one restricted zone exists.</p>
+    <a class="button primary" href="{{ url_for('illegal_parking_configure') }}">Configure the first zone</a>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="panel upload-panel" id="analyze">
+  <span class="eyebrow">VIDEO ANALYSIS</span>
+  <h2>Analyze a video for illegal parking</h2>
+  <p class="muted">
+    Upload a traffic recording. Vehicles are detected with YOLOv8 and tracked with ByteTrack;
+    only vehicles stationary inside a restricted zone beyond its waiting duration are recorded.
+  </p>
+
+  {% if zones %}
+  <form method="post" action="{{ url_for('illegal_parking_process') }}" enctype="multipart/form-data" class="upload-form">
+    <label class="drop-zone" for="video">
+      <span class="upload-icon">↑</span>
+      <strong>Choose a traffic video</strong>
+      <span>Supported formats: MP4, AVI, MOV</span>
+      <input id="video" name="video" type="file" accept=".mp4,.avi,.mov" required>
+    </label>
+    <div id="file-name" class="file-name">No file selected</div>
+
+    <div class="options-box">
+      <label class="checkbox-container">
+        <input type="checkbox" name="plate_recognition" value="1" checked>
+        <span class="checkmark"></span>
+        <div class="checkbox-text">
+          <strong>Number Plate Recognition (optional)</strong>
+          <small>Extract a plate crop for evidence where possible.</small>
+        </div>
+      </label>
+      <div style="height: 10px;"></div>
+      <label class="checkbox-container">
+        <input type="checkbox" name="helmet_detection" value="1">
+        <span class="checkmark"></span>
+        <div class="checkbox-text">
+          <strong>Also run helmet detection</strong>
+          <small>Keeps evidence consistent with the Phase 3 dashboard.</small>
+        </div>
+      </label>
+      <div style="height: 10px;"></div>
+      <label class="checkbox-container">
+        <input type="checkbox" name="triple_riding" value="1">
+        <span class="checkmark"></span>
+        <div class="checkbox-text">
+          <strong>Also run triple-riding detection</strong>
+          <small>Additional Phase 5 checks run alongside parking analysis.</small>
+        </div>
+      </label>
+      <div style="height: 10px;"></div>
+      <label class="checkbox-container">
+        <input type="checkbox" name="red_light" value="1">
+        <span class="checkmark"></span>
+        <div class="checkbox-text">
+          <strong>Also run red-light detection</strong>
+          <small>Stop-line crossing checks during a red signal.</small>
+        </div>
+      </label>
+    </div>
+
+    <button class="button primary upload-btn" type="submit">Analyze for illegal parking</button>
+  </form>
+  {% else %}
+  <div class="notice">
+    <strong>Detection disabled:</strong> configure at least one restricted parking zone before analyzing videos.
+    {% if session.get('role') == 'admin' %}
+    <a class="muted-link" href="{{ url_for('illegal_parking_configure') }}">Configure zones now →</a>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="notice">
+    <strong>Possible violations only:</strong> every detection is stored as
+    “Pending Review”. Nothing is a confirmed offence until an administrator verifies the
+    evidence, and all challans are simulated locally.
+  </div>
+</section>
+
+<section class="panel panel-violations">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow eyebrow-danger">RECENT EVIDENCE</span>
+      <h2>Latest Possible Violations</h2>
+    </div>
+    <a class="button secondary" href="{{ url_for('illegal_parking_history') }}">Full history</a>
+  </div>
+
+  {% if recent %}
+  <div class="violations-grid">
+    {% for v in recent %}
+    <div class="violation-card">
+      <div class="violation-thumb-wrap">
+        {% if v.evidence_snapshot %}
+          <img src="{{ url_for('result_file', filename=v.evidence_snapshot) }}" alt="Parking evidence" class="violation-thumb">
+        {% else %}
+          <div class="empty-icon">📷</div>
+        {% endif %}
+        <span class="thumb-badge">#{{ v.id }}</span>
+      </div>
+      <div class="violation-meta">
+        <div class="violation-title">
+          <span class="danger-dot">●</span>
+          <strong>Possible Illegal Parking</strong>
+        </div>
+        <div class="violation-row"><span>Vehicle:</span> <strong>{{ v.vehicle_type }} #{{ v.track_id }}</strong></div>
+        <div class="violation-row"><span>Zone:</span> <strong>{{ v.zone_name }}</strong></div>
+        <div class="violation-row"><span>Parking Duration:</span> <strong>{{ v.parking_duration }} s</strong></div>
+        <div class="violation-row"><span>Timestamp:</span> <span>{{ v.timestamp_str }} (frame {{ v.frame_number }})</span></div>
+        <div class="violation-row">
+          <span>Status:</span>
+          {% if v.status == 'Confirmed' %}
+            <span class="badge success">CONFIRMED</span>
+          {% elif v.status == 'Dismissed' %}
+            <span class="badge danger">DISMISSED</span>
+          {% else %}
+            <span class="badge warning">PENDING REVIEW</span>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">🅿️</div>
+    <h3>No parking violations recorded yet</h3>
+    <p>Analyze a video containing vehicles that remain parked inside a restricted zone.</p>
+  </div>
+  {% endif %}
+</section>
+
+{% if challans %}
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">SIMULATED CHALLANS</span>
+      <h2>Recently Issued</h2>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Challan No.</th><th>Vehicle</th><th>Fine</th><th>Status</th><th>Due</th></tr></thead>
+      <tbody>
+        {% for c in challans %}
+        <tr>
+          <td><strong>{{ c.challan_no }}</strong></td>
+          <td>{{ c.vehicle_type }} #{{ c.track_id }}</td>
+          <td>₹{{ c.fine_amount }}</td>
+          <td><span class="badge warning">{{ c.status }}</span></td>
+          <td>{{ c.due_date }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<script>
+document.getElementById("video")?.addEventListener("change", function () {
+  document.getElementById("file-name").textContent = this.files.length ? this.files[0].name : "No file selected";
+});
+</script>
+{% endblock %}

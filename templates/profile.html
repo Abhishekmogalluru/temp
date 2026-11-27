@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Profile - Smart Traffic Monitoring</title>
+    <link rel="stylesheet" href="{{ url_for("static", filename="css/style.css") }}">
+</head>
+<body>
+    <nav class="main-nav">
+        <div class="nav-left">
+            <span class="nav-eyebrow">PROFILE</span>
+            <h2>User Profile</h2>
+        </div>
+        <div class="nav-right">
+            <span class="nav-user">Logged in as: {{ user.username if user else 'Guest' }}</span>
+            <a href="{{ url_for("profile") }}" class="nav-link">Profile</a>
+            <a href="{{ url_for("profile_change_password") }}" class="nav-link">Change Password</a>
+            <a href="{{ url_for("logout") }}" class="nav-link">Logout</a>
+        </div>
+    </div>
+</head>
+<body>
+    <div class="container">
+        <div class="page-header">
+            <h1>User Profile</h1>
+        </div>
+        
+        <div class="panel">
+            <div class="panel-body">
+                {% if user %}
+                <div class="profile-info">
+                    <div class="profile-field">
+                        <strong>Full Name:</strong> {{ user.full_name if user.full_name else 'Not set' }}
+                    </div>
+                    <div class="profile-field">
+                        <strong>Username:</strong> {{ user.username }}
+                    </div>
+                    <div class="profile-field">
+                        <strong>Email:</strong> {{ user.email if user.email else 'Not set' }}
+                    </div>
+                    <div class="profile-field">
+                        <strong>Role:</strong> {{ user.role if user.role else 'Not set' | capitalize }}
+                    </div>
+                    <div class="profile-field">
+                        <strong>Account Created:</strong> {{ user.created_at if user.created_at else 'Not set' }}
+                    </div>
+                    <div class="profile-field">
+                        <strong>Last Login:</strong> {{ user.last_login if user.last_login else 'Never' }}
+                    </div>
+                </div>
+                {% else %}
+                <p>User not found.</p>
+                {% endif %}
+            </div>
+        </div>
+        
+        <div class="panel">
+            <div class="panel-body">
+                <a href="{{ url_for("profile_edit") }}" class="btn-edit">Edit Profile</a>
+                <a href="{{ url_for("profile_change_password") }}" class="btn-change">Change Password</a>
+                <a href="{{ url_for("dashboard") }}" class="btn-back">Back to Dashboard</a>
+                <a href="{{ url_for("logout") }}" class="btn-logout">Logout</a>
+            </div>
+        </div>
+    </div>
+    
+    <footer class="main-footer">
+        <p>Smart Traffic Monitoring - User Profile</p>
+    </footer>
+</body>
+</html>

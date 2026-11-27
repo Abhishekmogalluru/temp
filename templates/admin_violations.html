@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Violation Review - Smart Traffic Monitoring</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <nav class="main-nav">
+        <div class="nav-left">
+            <span class="nav-eyebrow">VIOLATION REVIEW</span>
+            <h2>Violation Records</h2>
+        </div>
+        <div class="nav-right">
+            <span class="nav-user">Logged in as: {{ session.username if session else 'Guest' }}</span>
+            <a href="{{ url_for('logout') }}" class="nav-link">Logout</a>
+        </div>
+    </nav>
+
+    <div class="page-header">
+        <h1>Violation Review</h1>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Filter Violations</h2>
+            </div>
+        </div>
+        <div class="panel-body">
+            <form method="GET" class="filter-form">
+                <div class="form-group">
+                    <label>Type</label>
+                    <select name="type" onchange="this.form.submit()">
+                        <option value="ALL"{% if current_type == 'ALL' %} selected{% endif %}>All Types</option>
+                        <option value="No Helmet Violation"{% if current_type == 'No Helmet Violation' %} selected{% endif %}>No Helmet</option>
+                        <option value="Triple Riding Violation"{% if current_type == 'Triple Riding Violation' %} selected{% endif %}>Triple Riding</option>
+                        <option value="Red Light Violation"{% if current_type == 'Red Light Violation' %} selected{% endif %}>Red Light</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Status</label>
+                    <select name="status" onchange="this.form.submit()">
+                        <option value="ALL"{% if current_status == 'ALL' %} selected{% endif %}>All Statuses</option>
+                        <option value="Pending Review"{% if current_status == 'Pending Review' %} selected{% endif %}>Pending Review</option>
+                        <option value="Confirmed"{% if current_status == 'Confirmed' %} selected{% endif %}>Confirmed</option>
+                        <option value="Dismissed"{% if current_status == 'Dismissed' %} selected{% endif %}>Dismissed</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Date From</label>
+                    <input type="date" name="date_from" value="{{ current_date_from }}">
+                </div>
+                <div class="form-group">
+                    <label>Date To</label>
+                    <input type="date" name="date_to" value="{{ current_date_to }}">
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="overview-section">
+        <div class="overview-grid">
+            <div class="overview-card total-violations">
+                <h3>Total Violations</h3>
+                <strong>{{ summary.total|default(0) }}</strong>
+            </div>
+            <div class="overview-card">
+                <h3>Pending Review</h3>
+                <strong>{{ summary.statuses["Pending Review"]|default(0) }}</strong>
+            </div>
+            <div class="overview-card">
+                <h3>Confirmed</h3>
+                <strong>{{ summary.statuses["Confirmed"]|default(0) }}</strong>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Violation Records</h2>
+            </div>
+        </div>
+        <div class="panel-body">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Vehicle</th>
+                        <th>Violation Type</th>
+                        <th>License Plate</th>
+                        <th>Status</th>
+                        <th>Fine</th>
+                        <th>Date</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for v in violations %}
+                    <tr class="{{ 'error' if v.status == 'Pending Review' else 'success' if v.status == 'Confirmed' else 'pending' }}">
+                        <td>{{ v.id }}</td>
+                        <td>{{ v.vehicle_type }}</td>
+                        <td>{{ v.violation_type }}</td>
+                        <td>{{ v.license_plate }}</td>
+                        <td>
+                            <span class="status-{{ v.status.lower }}">{{ v.status|capitalize }}</span>
+                        </td>
+                        <td>{{ v.fine_amount }}</td>
+                        <td>{{ v.timestamp_str }}</td>
+                        <td>
+                            {% if v.status == 'Pending Review' %}
+                            <form method="POST" action="{{ url_for('update_status', violation_id=v.id) }}" style="display:inline;">
+                                <select name="status" onchange="this.form.submit()" style="width:100px;">
+                                    <option value="Confirmed">Confirm</option>
+                                    <option value="Dismissed">Dismiss</option>
+                                </select>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% if violations|length == 0 %}
+            <p>No violation records found with the current filters.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <footer class="main-footer">
+        <p>Smart Traffic Monitoring System - Phase 11</p>
+    </footer>
+</body>
+</html>

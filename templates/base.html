@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Smart Traffic AI{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark">ST</span>
+        <div>
+          <strong>SmartTraffic</strong>
+          <small>AI MONITORING</small>
+        </div>
+      </div>
+      <nav>
+        <a class="{{ 'active' if request.endpoint == 'dashboard' else '' }}" href="{{ url_for('dashboard') }}">🔍 AI Traffic Analyzer</a>
+        <a class="{{ 'active' if request.endpoint == 'system_dashboard' else '' }}" href="{{ url_for('system_dashboard') }}">▦ System Dashboard</a>
+        <a class="{{ 'active' if request.endpoint == 'upload_video' else '' }}" href="{{ url_for('upload_video') }}">▣ Upload &amp; Detect</a>
+        <a class="{{ 'active' if request.endpoint == 'traffic_violations' else '' }}" href="{{ url_for('traffic_violations') }}">⚠️ Traffic Violations</a>
+        <a class="{{ 'active' if request.endpoint in ['illegal_parking_dashboard', 'illegal_parking_configure', 'illegal_parking_history'] else '' }}" href="{{ url_for('illegal_parking_dashboard') }}">🅿️ Illegal Parking</a>
+        <a class="{{ 'active' if request.endpoint == 'seatbelt_violations_page' else '' }}" href="{{ url_for('seatbelt_violations_page') }}">🪢 Seat Belt</a>
+        <a class="{{ 'active' if request.endpoint == 'mobile_phone_violations_page' else '' }}" href="{{ url_for('mobile_phone_violations_page') }}">📱 Mobile Phone</a>
+        <a class="{{ 'active' if request.endpoint == 'number_plates' else '' }}" href="{{ url_for('number_plates') }}">🪪 Number Plates (ANPR)</a>
+        <a class="muted-link" href="{{ url_for("analytics") }}">Analytics</a>
+        <a class="muted-link" href="{{ url_for("smart_routes") }}">Smart Routes</a>
+        <a class="muted-link" href="{{ url_for('dashboard') }}#sessions">◷ Processing History</a>
+      </nav>
+      <div class="sidebar-note"><span class="live-dot"></span> Local system status: online</div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <span class="eyebrow">INTELLIGENT TRANSPORTATION</span>
+          <h1>{% block heading %}Traffic Overview{% endblock %}</h1>
+        </div>
+        <span class="system-pill">● SYSTEM ONLINE</span>
+      </header>
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}{% for category, message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}{% endif %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+      <footer>Smart Traffic Monitoring System · Phases 1–5 · Academic prototype</footer>
+    </main>
+  </div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

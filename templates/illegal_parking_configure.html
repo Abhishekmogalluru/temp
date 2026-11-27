@@ -1,0 +1,258 @@
+{% extends "base.html" %}
+{% block title %}Parking Zone Configuration | SmartTraffic{% endblock %}
+{% block heading %}Restricted Parking Zone Configuration{% endblock %}
+{% block content %}
+
+<section class="welcome">
+  <div>
+    <span class="eyebrow">ADMINISTRATOR TOOL · PHASE 6</span>
+    <h2>Configure Parking-Prohibited Zones</h2>
+    <p>
+      Draw a polygon over a video frame (or enter coordinates directly) and set the minimum
+      stationary duration for each zone. A vehicle is flagged only when it stays inside the
+      polygon for at least that duration.
+    </p>
+  </div>
+  <a class="button secondary" href="{{ url_for('illegal_parking_dashboard') }}">Back to dashboard</a>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">REFERENCE FRAME</span>
+      <h2>Load a frame to draw on</h2>
+    </div>
+  </div>
+  <p class="muted">
+    Upload a still image or a short video. If a video is supplied, its first readable frame
+    is extracted and used as the drawing surface. Coordinates are stored in the frame's
+    native pixel space, matching the video resolution used for detection.
+  </p>
+  <form method="post" action="{{ url_for('illegal_parking_reference_frame') }}"
+        enctype="multipart/form-data" class="upload-form">
+    <label class="drop-zone" for="reference">
+      <span class="upload-icon">↑</span>
+      <strong>Choose a reference image or video</strong>
+      <span>JPG, PNG, MP4, AVI, MOV</span>
+      <input id="reference" name="reference" type="file" accept=".jpg,.jpeg,.png,.mp4,.avi,.mov" required>
+    </label>
+    <button class="button secondary" type="submit">Extract / load frame</button>
+  </form>
+  {% if reference_frame %}
+  <div class="notice">
+    <strong>Reference loaded:</strong> {{ reference_frame }} — click on the frame below to add polygon vertices.
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">ZONE DEFINITION</span>
+      <h2>New / updated parking zone</h2>
+    </div>
+    <span class="badge warning">Polygon required</span>
+  </div>
+
+  <div id="poly-editor" style="margin-bottom: 18px;">
+    <img id="ref-img"
+         src="{{ url_for('static', filename='reference_frames/' ~ reference_frame) if reference_frame else '' }}"
+         alt="Reference frame" style="display:none;">
+    <canvas id="poly-canvas" width="960" height="540"
+            style="width:100%; max-height:520px; background:#0f172a; border:1px solid #2d3748; border-radius:10px; cursor:crosshair; display:block;"></canvas>
+    <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+      <button type="button" class="button secondary" id="undo-point">↶ Undo last point</button>
+      <button type="button" class="button secondary" id="clear-points">✕ Clear polygon</button>
+      <span class="muted" id="point-count">0 points</span>
+    </div>
+    {% if not reference_frame %}
+    <div class="notice" style="margin-top:10px;">
+      No reference frame loaded — a grid is shown. For accurate zones, load the frame above first.
+    </div>
+    {% endif %}
+  </div>
+
+  <form method="post" action="{{ url_for('illegal_parking_configure') }}" id="zone-form" class="filters-form">
+    <div class="filter-group">
+      <label for="zone_name">Zone name *</label>
+      <input type="text" id="zone_name" name="zone_name" placeholder="e.g. Market Road No Parking" required>
+    </div>
+    <div class="filter-group">
+      <label for="zone_name_en">Description</label>
+      <input type="text" id="zone_name_en" name="zone_name_en" placeholder="e.g. Bus stop clearway">
+    </div>
+    <div class="filter-group">
+      <label for="waiting_duration">Minimum parking duration (seconds) *</label>
+      <input type="number" id="waiting_duration" name="waiting_duration" min="1" max="86400" value="180" required>
+      <small class="muted">Default 180 s. Vehicles stopped for less time are ignored.</small>
+    </div>
+    <div class="filter-group" style="flex-basis:100%;">
+      <label for="polygon_points">Polygon points (JSON) *</label>
+      <textarea id="polygon_points" name="polygon_points" rows="3"
+                style="width:100%; font-family:monospace; font-size:12px; background:#0f172a; color:#e2e8f0; border:1px solid #2d3748; border-radius:8px; padding:10px;"
+                placeholder='[[100,200],[400,200],[400,420],[100,420]]' required></textarea>
+    </div>
+    <div class="filter-actions">
+      <button type="submit" class="button primary">Save parking zone</button>
+      <a href="{{ url_for('illegal_parking_configure') }}" class="button secondary">Reset</a>
+    </div>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">ACTIVE ZONES</span>
+      <h2>Configured restricted zones ({{ zones|length }})</h2>
+    </div>
+  </div>
+  {% if zones %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Zone</th><th>Description</th><th>Waiting Duration</th><th>Polygon</th><th>Action</th></tr>
+      </thead>
+      <tbody>
+        {% for zone in zones %}
+        <tr>
+          <td>{{ zone.id }}</td>
+          <td><strong>{{ zone.zone_name }}</strong></td>
+          <td>{{ zone.zone_name_en or '—' }}</td>
+          <td>{{ zone.waiting_duration }} s</td>
+          <td><code style="font-size:11px;">{{ zone.polygon_points }}</code></td>
+          <td>
+            <form method="post" action="{{ url_for('illegal_parking_configure') }}"
+                  onsubmit="return confirm('Delete zone {{ zone.zone_name }}? Historical violations are kept.');">
+              <input type="hidden" name="action" value="delete">
+              <input type="hidden" name="zone_id" value="{{ zone.id }}">
+              <button type="submit" class="action-btn dismiss-btn">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">🗺️</div>
+    <h3>No zones configured</h3>
+    <p>Use the form above to create the first restricted parking zone.</p>
+  </div>
+  {% endif %}
+</section>
+
+<div class="notice">
+  <strong>Detection rule:</strong> a possible violation requires (1) the vehicle centre inside the
+  polygon and (2) a stationary duration at or above the zone's waiting duration. Moving vehicles
+  and short stops are never recorded.
+</div>
+
+<script>
+(function () {
+  const canvas = document.getElementById('poly-canvas');
+  const ctx = canvas.getContext('2d');
+  const refImg = document.getElementById('ref-img');
+  const textarea = document.getElementById('polygon_points');
+  const countLabel = document.getElementById('point-count');
+  const form = document.getElementById('zone-form');
+  let points = [];
+
+  try {
+    if (textarea.value.trim()) {
+      const parsed = JSON.parse(textarea.value);
+      if (Array.isArray(parsed)) points = parsed;
+    }
+  } catch (e) { points = []; }
+
+  function drawGrid() {
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+    ctx.lineWidth = 1;
+    const step = 40;
+    for (let x = 0; x <= canvas.width; x += step) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+    }
+    for (let y = 0; y <= canvas.height; y += step) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(226,232,240,0.55)';
+    ctx.font = '14px sans-serif';
+    ctx.fillText('Click to add polygon points (grid = 40 px)', 14, 26);
+  }
+
+  function redraw() {
+    if (refImg && refImg.complete && refImg.naturalWidth > 0) {
+      if (canvas.width !== refImg.naturalWidth || canvas.height !== refImg.naturalHeight) {
+        canvas.width = refImg.naturalWidth;
+        canvas.height = refImg.naturalHeight;
+      }
+      ctx.drawImage(refImg, 0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillRect(0, 0, canvas.width, 42);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '16px sans-serif';
+      ctx.fillText('Click to add polygon points', 14, 27);
+    } else {
+      drawGrid();
+    }
+
+    if (points.length) {
+      ctx.beginPath();
+      ctx.moveTo(points[0][0], points[0][1]);
+      for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+      if (points.length >= 3) ctx.closePath();
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      if (points.length >= 3) {
+        ctx.fillStyle = 'rgba(249,115,22,0.20)';
+        ctx.fill();
+      }
+      points.forEach(function (p, i) {
+        ctx.beginPath();
+        ctx.arc(p[0], p[1], 5, 0, Math.PI * 2);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText(String(i + 1), p[0] + 7, p[1] - 7);
+      });
+    }
+    countLabel.textContent = points.length + ' points';
+    textarea.value = JSON.stringify(points);
+  }
+
+  canvas.addEventListener('click', function (e) {
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.round((e.clientX - rect.left) * canvas.width / rect.width);
+    const y = Math.round((e.clientY - rect.top) * canvas.height / rect.height);
+    points.push([x, y]);
+    redraw();
+  });
+
+  document.getElementById('undo-point').addEventListener('click', function () {
+    points.pop();
+    redraw();
+  });
+  document.getElementById('clear-points').addEventListener('click', function () {
+    points = [];
+    redraw();
+  });
+
+  form.addEventListener('submit', function (e) {
+    if (points.length < 3) {
+      e.preventDefault();
+      alert('Add at least 3 polygon points (or paste valid JSON coordinates).');
+      return;
+    }
+    textarea.value = JSON.stringify(points);
+  });
+
+  refImg.addEventListener('load', redraw);
+  redraw();
+  if (refImg.src) redraw();
+})();
+</script>
+{% endblock %}

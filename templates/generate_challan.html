@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Generate Demo Challan{% endblock %}
+{% block heading %}Generate Demo E-Challan{% endblock %}
+{% block content %}
+<section class="welcome">
+  <div>
+    <span class="eyebrow">PHASE 6 · DEMO E-CHALLAN GENERATION</span>
+    <h2>Generate Demo Challan</h2>
+    <p>Select a violation record to generate a demo e-challan.
+    This is strictly an academic prototype - not an official government fine.</p>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>Violation Details</h2>
+    </div>
+  </div>
+
+  <form method="post" action="{{ url_for('generate_challan', violation_id=violation.id) }}">
+    <div class="form-group">
+      <h3>Violation Information</h3>
+      <div class="form-readonly">
+        <strong>Violation Type:</strong> {{ violation.violation_type }}<br>
+        <strong>Tracking ID:</strong> {{ violation.track_id }}<br>
+        <strong>Vehicle Type:</strong> {{ violation.vehicle_type }}<br>
+        <strong>License Plate:</strong> {{ violation.license_plate }}<br>
+        <strong>Detection Confidence:</strong> {{ violation.confidence|default(0)|round(2) }}%<br>
+        <strong>Rule Section:</strong> {{ violation.rule_section }}<br>
+        <strong>Timestamp:</strong> {{ violation.timestamp_str }} (Frame {{ violation.frame_number }})<br>
+        <strong>Session:</strong> {{ violation.source_name }}
+      </div>
+    </div>
+
+    <div class="form-group">
+      <h3>Challan Generation</h3>
+      <p>Illustrative fine amount: <strong>₹{{ violation.fine_amount|default(1000) }}</strong>
+      (Demo amount - not an official government fine)</p>
+      
+      <select name="status" required>
+        <option value="Pending" {% if request.args.status == 'Pending' %}selected{% endif %}>
+          Pending Review - Officer verification required
+        </option>
+        <option value="Verified" {% if request.args.status == 'Verified' %}selected{% endif %}>
+          Verified - Confirm demo challan
+        </option>
+      </select>
+      
+      <small>Select "Pending" to review later, or "Verified" to generate the demo challan immediately.</small>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="button primary">Generate Demo Challan</button>
+      <a href="{{ url_for('traffic_violations') }}" class="button secondary">Cancel</a>
+    </div>
+  </form>
+</section>
+
+<div class="notice">
+  <strong>Important:</strong> This is an academic demonstration system.
+  The fine amounts are illustrative only and do not represent official government fines.
+  No payment gateways or enforcement systems are contacted.
+  Human verification is required before treating a detection as a confirmed violation.
+</div>
+{% endblock %}

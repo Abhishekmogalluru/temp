@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Session Detail - {{ session.source_name }}{% endblock %}
+{% block heading %}Session Detail{% endblock %}
+{% block content %}
+<section class="welcome">
+  <div>
+    <span class="eyebrow">PROCESSING SESSION DETAIL</span>
+    <h2>Session: {{ session.source_name }}</h2>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>Session Overview</h2>
+    </div>
+  </div>
+
+  <div class="overview-grid">
+    <div class="overview-card">
+      <h3>Total Vehicles</h3>
+      <strong>{{ session.total_vehicles }}</strong>
+    </div>
+    <div class="overview-card">
+      <h3>Helmets Detected</h3>
+      <strong>{{ session.total_helmets }}</strong>
+    </div>
+    <div class="overview-card">
+      <h3>Violations Flagged</h3>
+      <strong>{{ session.total_violations }}</strong>
+    </div>
+    <div class="overview-card">
+      <h3>Plates Scanned</h3>
+      <strong>{{ session.total_plates }}</strong>
+    </div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>Traffic Density</h2>
+    </div>
+  </div>
+
+  {% if density_info %}
+  <div class="density-card {{ density_info.level | lower }}">
+    <div class="density-level">
+      <span>{{ density_info.level }}</span>
+    </div>
+    <div class="density-description">
+      <p>{{ density_info.description }}</p>
+    </div>
+    <div class="density-count">
+      <strong>{{ density_info.total_vehicles }}</strong> vehicles analyzed
+    </div>
+  </div>
+  {% else %}
+  <div class="density-card info">
+    <div class="density-level">UNKNOWN</div>
+    <div class="density-description">
+      <p>No density information available</p>
+    </div>
+    <div class="density-count">0 vehicles</div>
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>Session Violations</h2>
+    </div>
+  </div>
+
+  {% if session_violations %}
+  <div class="violations-list">
+    {% for violation in session_violations %}
+    <div class="violation-item {{ violation.violation_type | lower | replace(' ', '-') }}">
+      <div class="violation-info">
+        <span class="violation-type">{{ violation.violation_type }}</span>
+        <span class="violation-time">{{ violation.timestamp_str }}</span>
+      </div>
+      <div class="violation-actions">
+        <span>Track ID: {{ violation.track_id }}</span>
+        <span>Status: {{ violation.status }}</span>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <p>No violations flagged for this session.</p>
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>Challans Generated</h2>
+    </div>
+  </div>
+
+  {% if session_challans %}
+  <div class="challans-list">
+    {% for challan in session_challans %}
+    <div class="challan-item">
+      <span>Challan #{{ challan.challan_no }}</span>
+      <span>Status: {{ challan.status }}</span>
+      <span>Violation ID: {{ challan.violation_id }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <p>No challans generated for this session.</p>
+  </div>
+  {% endif %}
+</section>
+
+<div class="back-link">
+  <a href="{{ url_for('analytics') }}" class="muted-link">← Back to Analytics</a>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  // Highlight the density badge based on level
+  var densityBadges = document.querySelectorAll('.density-card');
+  densityBadges.forEach(function(el) {
+    var level = el.querySelector('.density-level').textContent;
+    el.style.transition = 'background-color 0.3s ease';
+    if (level === 'LOW') {
+      el.style.backgroundColor = 'rgba(46, 204, 113, 0.1)';
+    } else if (level === 'MEDIUM') {
+      el.style.backgroundColor = 'rgba(230, 126, 34, 0.1)';
+    } else if (level === 'HIGH') {
+      el.style.backgroundColor = 'rgba(192, 57, 43, 0.1)';
+    }
+  });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Emergency Vehicle Priority - Smart Traffic Monitoring</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <nav class="main-nav">
+        <div class="nav-left">
+            <span class="nav-eyebrow">EMERGENCY PRIORITY</span>
+            <h2>Emergency Vehicle Priority</h2>
+        </div>
+        <div class="nav-right">
+            <span class="nav-user">Logged in as: {{ session.username if session else 'Guest' }}</span>
+            <a href="{{ url_for('logout') }}" class="nav-link">Logout</a>
+        </div>
+    </nav>
+
+    <div class="page-header">
+        <h1>Emergency Vehicle Priority System</h1>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Emergency Vehicle Detection Summary</h2>
+            </div>
+        </div>
+        <div class="panel-body">
+            <div class="overview-grid">
+                <div class="overview-card total-emergency">
+                    <h3>Total Emergency Vehicles</h3>
+                    <strong>{{ total_emergency_vehicles|default(0) }}</strong>
+                </div>
+                <div class="overview-card ambulance-count">
+                    <h3>Ambulances</h3>
+                    <strong>{{ ambulance_count|default(0) }}</strong>
+                </div>
+                <div class="overview-card fire-engine">
+                    <h3>Fire Engines</h3>
+                    <strong>{{ fire_engine_count|default(0) }}</strong>
+                </div>
+                <div class="overview-card police-car">
+                    <h3>Police Cars</h3>
+                    <strong>{{ police_count|default(0) }}</strong>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Priority Status</h2>
+            </div>
+        </div>
+        <div class="panel-body">
+            <div class="priority-summary">
+                {% for status, count in priority_counts.items() %}
+                <div class="priority-item {{ status.lower() }}">
+                    <span class="priority-label">{{ status|title }}</span>
+                    <span class="priority-count">{{ count|default(0) }}</span>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Recent Emergency Vehicle Detections</h2>
+            </div>
+        </div>
+        <div class="panel-body">
+            <div class="recent-detections">
+                {% if recent_alerts %}
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Vehicle Type</th>
+                            <th>Tracking ID</th>
+                            <th>Confidence</th>
+                            <th>Timestamp</th>
+                            <th>Priority Direction</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for v in recent_alerts %}
+                    <tr class="{{ 'high-priority' if v.priority_status == 'HIGH PRIORITY' else 'simulated' }}">
+                        <td>{{ v.vehicle_type|title if v.vehicle_type else 'unknown' }}</td>
+                        <td>{{ v.tracking_id|default(0) }}</td>
+                        <td>{{ v.confidence|default(0)|round(2) }}</td>
+                        <td>{{ v.detection_timestamp|default('N/A') if v.detection_timestamp else 'N/A'}}</td>
+                        <td>{{ v.recommended_priority_direction|default('N/A') }}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <p>No emergency vehicles detected yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Traffic Priority Simulation</h2>
+            </div>
+        </div>
+        <div class="panel-body">
+            <div class="simulation-visualization">
+                <div class="direction-indicator">
+                    <span class="direction-normal">NORMAL TRAFFIC: WAIT</span>
+                    <span class="direction-priority" id="emergency-direction">---</span>
+                </div>
+                <p>Emergency vehicle priority direction is simulated for demonstration purposes.</p>
+            </div>
+            
+            <div class="priority-recommendation">
+                <strong>Recommended Priority Direction:</strong> {{ recommended_direction|default('Not determined') }}
+                <br>
+                <small>Based on detected emergency vehicle movement direction.</small>
+            </div>
+            
+            <p><em>Note: This traffic priority simulation does not control actual roadside signals.</em></p>
+        </div>
+    </div>
+
+    <footer class="main-footer">
+        <p>Smart Traffic Monitoring System - Phase 12: Emergency Vehicle Priority</p>
+    </footer>
+
+    <script>
+    // Simple priority direction update based on detected vehicles
+    document.addEventListener('DOMContentLoaded', function() {
+        const vehicleTypes = {{ emergency_vehicles|tojson }};
+        const directionElement = document.getElementById('emergency-direction');
+        
+        if (vehicleTypes && vehicleTypes.length > 0) {
+            // Find the most recent emergency vehicle and determine general direction
+            const latest = vehicleTypes[vehicleTypes.length - 1];
+            const type = latest.vehicle_type || '';
+            
+            // Simulate priority direction based on vehicle type
+            let direction = '---';
+            if (type.includes('ambulance')) {
+                direction = 'NORTH/SOUTH (Ambulance Route)';
+            } else if (type.includes('fire')) {
+                direction = 'EAST/WEST (Fire Route)';
+            } else if (type.includes('police')) {
+                direction = 'KNOWN ROUTE (Police Coordination)';
+            } else {
+                direction = 'GENERAL EMERGENCY';
+            }
+            directionElement.textContent = direction;
+        }
+    });
+    </script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}No-Entry Vehicle Detection | SmartTraffic{% endblock %}
+{% block heading %}No-Entry Violation Detection{% endblock %}
+{% block content %}
+
+<section class="welcome">
+  <div>
+    <span class="eyebrow">PHASE 7 · NO-ENTRY ENFORCEMENT</span>
+    <h2>No-Entry Zone Violation Detection</h2>
+    <p>Detection of vehicles entering prohibited zones against traffic flow. 
+    Administrator-configured zones are strictly enforced.</p>
+  </div>
+  <a class="button primary" href="{{ url_for('upload_video') }}">＋ Analyze a video</a>
+</section>
+
+<!-- No-Entry Zones Summary -->
+{% if no_entry_zones and no_entry_zones|length > 0 %}
+<section class="stats-grid">
+  <article class="stat-card stat-warning">
+    <span class="stat-label">No-Entry Zones Configured</span>
+    <strong>{{ no_entry_zones|length }}</strong>
+    <span class="stat-foot">Active prohibition zones</span>
+  </article>
+  <article class="stat-card">
+    <span class="stat-label">Violations Detected</span>
+    <strong>{{ summary.no_entry_violations|default(0) }}</strong>
+    <span class="stat-foot">Pending officer review</span>
+  </article>
+</section>
+{% else %}
+<section class="stats-grid">
+  <article class="stat-card stat-warning">
+    <span class="stat-label">No-Entry Zones Configured</span>
+    <strong>0</strong>
+    <span class="stat-foot">Configure zones below</span>
+  </article>
+</section>
+{% endif %}
+
+<!-- No-Entry Zones Panel -->
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">ZONE MANAGEMENT</span>
+      <h2>Configure No-Entry Zones</h2>
+      <p>Draw no-entry zones on sample video frames. Vehicles entering these 
+      zones in the prohibited direction will be flagged as violations.</p>
+    </div>
+  </div>
+  
+  {% if no_entry_zones and no_entry_zones|length > 0 %}
+  <div class="zone-summary">
+    <h3>Current No-Entry Zones:</h3>
+    <div class="zone-list">
+    {% for zone in no_entry_zones %}
+      <div class="zone-item">
+        <strong>Zone {{ zone.zone_name }}:</strong> {{ zone.zone_name_en or 'No entry' }}<br>
+        <small>Permitted direction: {{ zone.permitted_direction }}</small><br>
+        <small>Points: {{ zone.polygon_points|count if zone.polygon_points else 0 }} vertices</small>
+      </div>
+    {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+  
+  <form action="{{ url_for('no_entry_configure') }}" method="POST" class="zone-config-form">
+    <div class="form-group">
+      <label for="zone_data">Zone Configuration (JSON)</label>
+      <textarea id="zone_data" name="zone_data" rows="10" cols="80"
+        placeholder='[{"zone_name": "Zone A", "zone_name_en": "Main St No Entry", "polygon_points": "[[100, 500], [600, 500], [600, 100], [100, 100]]", "permitted_direction": "exit"}]'>
+      </textarea>
+      <small>Each zone requires: zone_name, polygon_points (JSON array of [x,y] vertices), 
+      and permitted_direction: 'entry' (no entry allowed), 'exit' (exit only), or 'both'.</small>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="button primary">Save Zone Configuration</button>
+      <button type="button" class="button secondary" onclick="resetZoneConfig()">Reset</button>
+    </div>
+  </form>
+</section>
+
+<!-- Detection Rules -->
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">DETECTION RULES</span>
+      <h2>How No-Entry Violations Are Detected</h2>
+    </div>
+  </div>
+  <div class="panel-body">
+    <ul>
+      <li><strong>Zone assignment:</strong> Vehicles are checked against configured no-entry zone polygons</li>
+      <li><strong>Entry detection:</strong> A violation occurs when a vehicle crosses from outside to inside the zone</li>
+      <li><strong>Direction check:</strong> The vehicle's travel direction is compared against the zone's permitted direction</li>
+      <li><strong>Multi-frame confirmation:</strong> Violations confirmed across consecutive frames to reduce false positives</li>
+      <li><strong>Outside zone ignored:</strong> Vehicles completely outside the zone are not flagged</li>
+      <li><strong>Evidence captured:</strong> Snapshot images saved with zone ID, track ID, and timestamp</li>
+      <li><strong>Admin approval:</strong> All violations require officer review before challan generation</li>
+    </ul>
+  </div>
+</section>
+
+<div class="notice">
+  <strong>Important:</strong> No-entry violation detection requires administrator configuration of zone boundaries 
+  and permitted directions. Without configuration, all vehicles are tracked but no violations will be flagged.
+</div>
+
+{% endblock %}

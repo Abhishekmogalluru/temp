@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}No-Entry Configuration | SmartTraffic{% endblock %}
+{% block heading %}No-Entry Zone Configuration{% endblock %}
+{% block content %}
+
+<section class="welcome">
+  <div>
+    <span class="eyebrow">ADMINISTRATOR TOOL</span>
+    <h2>Configure No-Entry Zones</h2>
+    <p>Define no-entry zones for traffic enforcement.</p>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">ZONE DEFINITION FORM</span>
+      <h2>Zone Definition</h2>
+    </div>
+  </div>
+  
+  <p>Each no-entry zone requires a JSON object with the following properties:</p>
+  
+  <ul>
+    <li><strong>zone_name:</strong> Short identifier (e.g., "Main St", "Pedestrian Zone")</li>
+    <li><strong>zone_name_en:</strong> English description (optional)</li>
+    <li><strong>polygon_points:</strong> Polygon vertices defining the no-entry zone 
+      as [[x1, y1], [x2, y2], [x3, y3], [x4, y4]]</li>
+    <li><strong>permitted_direction:</strong> Allowed travel direction: 
+      <code>'entry'</code> (no entry allowed), <code>'exit'</code> (exit only), or <code>'both'</code></li>
+  </ul>
+  
+  <p>Example configuration:</p>
+  <pre>
+[{"zone_name": "Zone A", "zone_name_en": "Main Street No Entry", "polygon_points": "[[100, 500], [600, 500], [600, 100], [100, 100]]", "permitted_direction": "exit"}]</pre>
+
+<form action="{{ url_for('no_entry_configure') }}" method="POST" class="zone-config-form">
+  <div class="form-group">
+    <label for="zone_config">No-Entry Zone Configuration JSON</label>
+    <textarea id="zone_config" name="zone_config" rows="15" cols="100"
+      placeholder='[{"zone_name": "Zone A", "zone_name_en": "Main Street No Entry", "polygon_points": "[[100, 500], [600, 500], [600, 100], [100, 100]]", "permitted_direction": "exit"}]'>
+    </textarea>
+    <small>Paste the JSON array defining all no-entry zones for this camera setup.</small>
+  </div>
+  
+  <div class="form-actions">
+    <button type="submit" class="button primary">Save Configuration</button>
+    <button type="button" class="button secondary" onclick="window.history.back()">Cancel</button>
+  </div>
+</form>
+
+<h3>Current Configuration:</h3>
+<div id="current-config">
+  {% if no_entry_zones %}
+    <pre>{{ no_entry_zones|tojson(indent=2) }}</pre>
+  {% else %}
+    <p>No no-entry zone configuration set. Add zones above to enable detection.</p>
+  {% endif %}
+</div>
+
+{% endblock %}
+
+<script>
+function resetZoneConfig() {
+  if (confirm("Reset no-entry zone configuration to default (no zones)?")) {
+    alert("Configuration reset - please resubmit the form to add new zones");
+  }
+}
+</script>

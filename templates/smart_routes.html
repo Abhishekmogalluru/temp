@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Smart Route Suggestions{% endblock %}
+{% block heading %}Smart Route Suggestions{% endblock %}
+{% block content %}
+<section class="welcome">
+  <div>
+    <span class="eyebrow">PHASE 8 - SMART ROUTE SUGGESTIONS</span>
+    <h2>Route Planning & Traffic Analysis</h2>
+    <p>Demo route suggestions based on available traffic data. <br>
+    These are illustrative routes - not live traffic data.</p>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>Route Suggestions</h2>
+    </div>
+  </div>
+
+  <div class="route-comparison">
+    {% for route in routes %}
+    <div class="route-card {% if route.recommended %}recommended{% endif %}">
+      <div class="route-header">
+        <h3>{{ route.name }}</h3>
+        {% if route.recommended %}
+        <span class="recommended-badge">RECOMMENDED</span>
+        {% endif %}
+      </div>
+      <div class="route-details">
+        <div class="detail-row">
+          <span>Distance:</span>
+          <span>{{ route.distance }}</span>
+        </div>
+        <div class="detail-row">
+          <span>Estimated Time:</span>
+          <span>{{ route.time }}</span>
+        </div>
+        <div class="detail-row">
+          <span>Traffic Condition:</span>
+          <span>{{ route.traffic }}</span>
+        </div>
+      </div>
+      <div class="route-description">
+        <p>{{ route.description }}</p>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="route-recommendation">
+  <h3>Recommended Route</h3>
+  <p><strong>{{ recommended_route.name }}</strong></p>
+  <p>{{ recommended_route.description }}</p>
+  <p><em>Estimated time: {{ recommended_route.time }} | Distance: {{ recommended_route.distance }} | Traffic: {{ recommended_route.traffic }}</em></p>
+</div>
+
+<div class="notice">
+  <strong>Demo Data:</strong> These route suggestions are based on demonstration traffic data <br>
+  and are not live traffic information. For real-time navigation, please use a dedicated <br>
+  navigation service or app.
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  // Highlight the recommended route
+  var recommended = document.querySelectorAll('.recommended');
+  recommended.forEach(function(el) {
+    el.style.border = '2px solid #1976d2';
+    el.style.boxShadow = '0 0 10px rgba(25, 118, 212, 0.3)';
+  });
+  
+  // Simple route comparison functionality
+  var routeCards = document.querySelectorAll('.route-card');
+  routeCards.forEach(function(card) {
+    card.addEventListener('mouseover', function() {
+      this.style.transition = 'all 0.3s ease';
+      this.style.transform = 'translateY(-2px)';
+    });
+    card.addEventListener('mouseout', function() {
+      this.style.transform = 'translateY(0)';
+    });
+  });
+});
+</script>
+{% endblock %}

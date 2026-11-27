@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}Dashboard | SmartTraffic{% endblock %}
+{% block heading %}Traffic Dashboard{% endblock %}
+{% block content %}
+<section class="welcome">
+  <div>
+    <span class="eyebrow">ROAD SAFETY &amp; SURVEILLANCE · PHASES 1–5</span>
+    <h2>Intelligent Traffic Monitoring &amp; Violation Detection</h2>
+    <p>Comprehensive pipeline for ByteTrack vehicle tracking, helmet compliance, ANPR registration extraction, and multi-rule violation enforcement (No Helmet, Triple Riding, Red Light).</p>
+  </div>
+  <a class="button primary" href="{{ url_for('upload_video') }}">＋ Analyze a video</a>
+</section>
+
+<!-- Primary Vehicle Tracking Stats -->
+<section class="stats-grid">
+  <article class="stat-card">
+    <span class="stat-label">Unique vehicles tracked</span>
+    <strong>{{ stats.vehicles }}</strong>
+    <span class="stat-foot">Across completed video sessions</span>
+  </article>
+  <article class="stat-card">
+    <span class="stat-label">Cars tracked</span>
+    <strong>{{ stats.car }}</strong>
+    <span class="stat-foot">Tracked IDs</span>
+  </article>
+  <article class="stat-card">
+    <span class="stat-label">Motorcycles tracked</span>
+    <strong>{{ stats.motorcycle }}</strong>
+    <span class="stat-foot">Tracked IDs</span>
+  </article>
+  <article class="stat-card">
+    <span class="stat-label">Buses &amp; trucks</span>
+    <strong>{{ stats.bus + stats.truck }}</strong>
+    <span class="stat-foot">{{ stats.bus }} buses · {{ stats.truck }} trucks</span>
+  </article>
+</section>
+
+<!-- Phase 3, 4 & 5 Safety Compliance & Enforcement Stats -->
+<section class="stats-grid stats-grid-sub">
+  <article class="stat-card stat-success">
+    <span class="stat-label">Helmets Verified (Compliant)</span>
+    <strong>{{ stats.helmets|default(0) }}</strong>
+    <span class="stat-foot">Riders wearing helmets</span>
+  </article>
+  <article class="stat-card stat-alert">
+    <span class="stat-label">Total Flagged Violations</span>
+    <strong>{{ stats.violations|default(0) }}</strong>
+    <span class="stat-foot"><a href="{{ url_for('traffic_violations') }}" class="text-link">Review Incidents →</a></span>
+  </article>
+  <article class="stat-card stat-warning">
+    <span class="stat-label">Pending Officer Review</span>
+    <strong>{{ stats.pending_violations|default(0) }}</strong>
+    <span class="stat-foot">Awaiting human verification</span>
+  </article>
+  <article class="stat-card stat-alert">
+    <span class="stat-label">Possible Illegal Parking</span>
+    <strong>{{ stats.parking_violations|default(0) }}</strong>
+    <span class="stat-foot"><a href="{{ url_for('illegal_parking_dashboard') }}" class="text-link">Review parking</a></span>
+  </article>
+  <article class="stat-card">
+    <span class="stat-label">Possible Seat-Belt Violations</span>
+    <strong>{{ stats.seatbelt_violations|default(0) }}</strong>
+    <span class="stat-foot"><a href="{{ url_for('seatbelt_violations_page') }}" class="text-link">Review seat belts</a></span>
+  </article>
+  <article class="stat-card">
+    <span class="stat-label">Possible Mobile Phone Usage</span>
+    <strong>{{ stats.mobile_phone_violations|default(0) }}</strong>
+    <span class="stat-foot"><a href="{{ url_for('mobile_phone_violations_page') }}" class="text-link">Review phone usage</a></span>
+  </article>
+  <article class="stat-card stat-plate">
+    <span class="stat-label">Plates Scanned (ANPR)</span>
+    <strong>{{ stats.plates|default(0) }}</strong>
+    <span class="stat-foot"><a href="{{ url_for('number_plates') }}" class="text-link">View Plate Records →</a></span>
+  </article>
+</section>
+
+<section class="panel" id="sessions">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">ACTIVITY</span>
+      <h2>Recent processing sessions</h2>
+    </div>
+    <a href="{{ url_for('upload_video') }}" class="text-link">New analysis →</a>
+  </div>
+  {% if sessions %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Video</th>
+          <th>Date</th>
+          <th>Vehicles</th>
+          <th>Safety Status</th>
+          <th>Plates Scanned</th>
+          <th>Status</th>
+          <th>Output</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for item in sessions %}
+        <tr>
+          <td><strong>{{ item.source_name }}</strong></td>
+          <td>{{ item.created_at }}</td>
+          <td>{{ item.total_vehicles }}</td>
+          <td>
+            {% if item.total_violations > 0 %}
+              <a href="{{ url_for('traffic_violations') }}" class="badge danger">{{ item.total_violations }} Violation{{ 's' if item.total_violations > 1 else '' }}</a>
+            {% elif item.total_helmets > 0 %}
+              <span class="badge success">{{ item.total_helmets }} Compliant</span>
+            {% else %}
+              <span class="muted-text">—</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if item.total_plates > 0 %}
+              <a href="{{ url_for('number_plates') }}" class="plate-mini-badge">{{ item.total_plates }} Plates</a>
+            {% else %}
+              <span class="muted-text">—</span>
+            {% endif %}
+          </td>
+          <td><span class="status {{ item.status }}">{{ item.status }}</span></td>
+          <td>
+            {% if item.output_name %}
+              <a class="text-link" href="{{ url_for('result_file', filename=item.output_name) }}" target="_blank">View video</a>
+            {% else %}
+              —
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">▣</div>
+    <h3>No videos analyzed yet</h3>
+    <p>Upload a road traffic video to see vehicle detection, helmet monitoring, ANPR, and violation analysis results here.</p>
+    <a class="button primary" href="{{ url_for('upload_video') }}">Upload first video</a>
+  </div>
+  {% endif %}
+</section>
+
+<div class="notice">
+  <strong>Phases 1–6 Operational:</strong> Vehicle detection &amp; ByteTrack tracking (Phases 1 &amp; 2), Helmet Compliance (Phase 3), Automatic Number Plate Recognition (ANPR) (Phase 4), Multi-Rule Violation Detection (No Helmet, Triple Riding, Red Light) with Human-in-the-Loop review (Phase 5), and Illegal Parking Detection in administrator-configured restricted zones (Phase 6) are all implemented and running locally. Parking detections remain “possible violations” until reviewed.
+</div>
+{% endblock %}

@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% block title %}Detection Results | SmartTraffic{% endblock %}
+{% block heading %}Video Analysis Results{% endblock %}
+{% block content %}
+<section class="welcome compact">
+  <div>
+    <span class="eyebrow">COMPLETED ANALYSIS · PHASES 2–5</span>
+    <h2>{{ source_name }}</h2>
+    <p>Multi-model detection: YOLOv8 vehicle tracking, helmet compliance, ANPR OCR, and violation detection.</p>
+  </div>
+  <a class="button secondary" href="{{ url_for('upload_video') }}">Analyze another</a>
+</section>
+
+<!-- Summary Metric Cards -->
+<section class="stats-grid">
+  <article class="stat-card">
+    <span class="stat-label">Unique tracked vehicles</span>
+    <strong>{{ result.total }}</strong>
+    <span class="stat-foot">Assigned ByteTrack IDs</span>
+  </article>
+  <article class="stat-card stat-success">
+    <span class="stat-label">Helmets Compliant</span>
+    <strong>{{ result.helmet_stats.with_helmet|default(0) }}</strong>
+    <span class="stat-foot">Riders with helmets</span>
+  </article>
+  <article class="stat-card {{ 'stat-alert' if result.violations|length > 0 else '' }}">
+    <span class="stat-label">Safety Violations</span>
+    <strong>{{ result.violations|length }}</strong>
+    <span class="stat-foot"><a href="{{ url_for('traffic_violations') }}" class="text-link">Review All Incidents →</a></span>
+  </article>
+  <article class="stat-card stat-plate">
+    <span class="stat-label">Plates Scanned (ANPR)</span>
+    <strong>{{ result.plate_stats.total_plates|default(0) }}</strong>
+    <span class="stat-foot">{{ result.plate_stats.verified|default(0) }} verified · {{ result.plate_stats.unverified|default(0) }} unverified</span>
+  </article>
+</section>
+
+<!-- Breakdown Panels -->
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">DETECTION BREAKDOWN</span>
+      <h2>Unique vehicles tracked by class</h2>
+    </div>
+  </div>
+  <div class="class-grid">
+    {% for name, count in result.counts.items() %}
+    <div class="class-item">
+      <span>{{ name|title }}</span>
+      <strong>{{ count }}</strong>
+    </div>
+    {% else %}
+    <p class="muted">No trackable vehicles were counted.</p>
+    {% endfor %}
+  </div>
+
+  {% if result.violation_categories %}
+  <div class="panel-head sub-head">
+    <div>
+      <span class="eyebrow">PHASE 5 VIOLATION CLASSIFICATION</span>
+      <h2>Detected violations by category</h2>
+    </div>
+    <a href="{{ url_for('traffic_violations') }}" class="text-link">Manage in Violations Portal →</a>
+  </div>
+  <div class="class-grid">
+    <div class="class-item border-danger">
+      <span class="text-danger">No Helmet</span>
+      <strong>{{ result.violation_categories.get('No Helmet Violation', 0) }}</strong>
+    </div>
+    <div class="class-item border-warning">
+      <span class="text-warning">Triple Riding</span>
+      <strong>{{ result.violation_categories.get('Triple Riding Violation', 0) }}</strong>
+    </div>
+    <div class="class-item border-danger">
+      <span class="text-danger">Red Light Crossing</span>
+      <strong>{{ result.violation_categories.get('Red Light Violation', 0) }}</strong>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if result.plate_stats and result.plate_stats.total_plates > 0 %}
+  <div class="panel-head sub-head">
+    <div>
+      <span class="eyebrow">PHASE 4 ANPR METRICS</span>
+      <h2>License plate recognition accuracy</h2>
+    </div>
+    <a href="{{ url_for('number_plates') }}" class="text-link">All Plate Records →</a>
+  </div>
+  <div class="class-grid">
+    <div class="class-item border-success">
+      <span class="text-success">Verified Registrations</span>
+      <strong>{{ result.plate_stats.verified }}</strong>
+    </div>
+    <div class="class-item border-warning">
+      <span class="text-warning">Unverified / Low Confidence</span>
+      <strong>{{ result.plate_stats.unverified }}</strong>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if result.message %}
+  <div class="notice">{{ result.message }}</div>
+  {% endif %}
+</section>
+
+<!-- Safety Violations Flagged for Review (Phase 5) -->
+{% if result.violations and result.violations|length > 0 %}
+<section class="panel panel-violations">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow eyebrow-danger">SAFETY COMPLIANCE ALERTS</span>
+      <h2>Flagged Traffic Violations ({{ result.violations|length }})</h2>
+    </div>
+    <a href="{{ url_for('traffic_violations') }}" class="button primary" style="font-size: 11px; padding: 7px 12px;">Officer Review Portal →</a>
+  </div>
+
+  <div class="violations-grid">
+    {% for v in result.violations %}
+    <div class="violation-card">
+      <div class="violation-thumb-wrap">
+        {% if v.snapshot %}
+          <img src="{{ url_for('result_file', filename=v.snapshot) }}" alt="Violation #{{ v.id }}" class="violation-thumb">
+        {% endif %}
+        <span class="thumb-badge">Violation #{{ v.id }}</span>
+      </div>
+
+      {% if v.plate_snapshot %}
+      <div class="violation-plate-preview">
+        <span class="preview-label">Plate Crop:</span>
+        <img src="{{ url_for('result_file', filename=v.plate_snapshot) }}" alt="Plate" class="violation-plate-img">
+      </div>
+      {% endif %}
+
+      <div class="violation-meta">
+        <div class="violation-title">
+          <span class="danger-dot">●</span>
+          <strong>{{ v.violation_type }}</strong>
+        </div>
+        <div class="violation-row"><span>Target:</span> <strong>{{ v.vehicle_type }} #{{ v.track_id }}</strong></div>
+        <div class="violation-row">
+          <span>License Plate:</span>
+          <span class="plate-badge {{ 'plate-badge-unverified' if v.plate_status == 'UNVERIFIED' else '' }}">
+            {{ v.license_plate }}
+          </span>
+        </div>
+        <div class="violation-row"><span>Time:</span> <span>{{ v.time_str }} (Frame {{ v.frame }})</span></div>
+        <div class="violation-row"><span>Confidence:</span> <span>{{ (v.conf * 100)|round(0) }}%</span></div>
+        <div class="violation-row"><span>Status:</span> <span class="badge warning">{{ v.status }}</span></div>
+        {% if v.notes %}
+        <div class="violation-row"><span style="font-size: 10px; color: #a0aec0;">{{ v.notes }}</span></div>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<!-- Annotated Output Video -->
+{% if result.output_name %}
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">VISUAL OUTPUT</span>
+      <h2>Annotated Traffic Surveillance Video</h2>
+    </div>
+    <a class="button secondary" href="{{ url_for('result_file', filename=result.output_name) }}" download>Download annotated video ↓</a>
+  </div>
+  <p class="muted">Video includes ByteTrack bounding boxes, stop line indicator, helmet compliance flags, license plate tags, and top-left real-time HUD analytics.</p>
+  <video class="result-video" controls preload="metadata">
+    <source src="{{ url_for('result_file', filename=result.output_name) }}" type="video/mp4">
+    Your browser does not support HTML5 video.
+  </video>
+</section>
+{% endif %}
+
+{% endblock %}

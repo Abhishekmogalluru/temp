@@ -1,0 +1,417 @@
+{% extends "base.html" %}
+{% block title %}AI Traffic Analyzer | SmartTraffic{% endblock %}
+{% block heading %}AI Traffic Analyzer{% endblock %}
+{% block content %}
+
+<section class="welcome">
+  <div>
+    <span class="eyebrow">AI TRAFFIC IMAGE &amp; VIDEO ANALYZER</span>
+    <h2>Analyze traffic photos and videos</h2>
+    <p>
+      Upload a photo or record/upload a video. The system reuses the existing YOLO vehicle
+      detector, ByteTrack tracker, helmet and number-plate OCR, and the Phase 6 illegal-parking
+      detector. Results (detections, possible violations, plates, evidence) are shown on a
+      separate results page.
+    </p>
+  </div>
+  <a class="button secondary" href="{{ url_for('system_dashboard') }}">System dashboard</a>
+</section>
+
+<div class="analyzer-grid">
+  <!-- OPTION 1: UPLOAD PHOTO -->
+  <section class="panel analyzer-card" id="photo-card">
+    <div class="panel-head">
+      <div>
+        <span class="eyebrow">OPTION 1 · PHOTO</span>
+        <h2>Upload a traffic photo</h2>
+      </div>
+      <span class="badge warning">JPG / JPEG / PNG</span>
+    </div>
+
+    <form method="post" action="{{ url_for('analyze_image') }}" enctype="multipart/form-data"
+          id="image-form" class="upload-form">
+      <label class="drop-zone" for="image-input">
+        <span class="upload-icon">🖼️</span>
+        <strong>Choose a traffic image</strong>
+        <span>Supported: JPG, JPEG, PNG · Max 20 MB</span>
+        <input id="image-input" name="image" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" required>
+      </label>
+      <div id="image-name" class="file-name">No file selected</div>
+
+      <div id="image-preview-wrap" class="preview-wrap" style="display:none;">
+        <img id="image-preview" alt="Image preview" class="preview-media">
+      </div>
+
+      <div class="options-box">
+        <label class="checkbox-container">
+          <input type="checkbox" name="helmet_detection" value="1" checked>
+          <span class="checkmark"></span>
+          <div class="checkbox-text">
+            <strong>Helmet detection</strong>
+            <small>Detect riders with / without helmets.</small>
+          </div>
+        </label>
+        <div style="height:8px;"></div>
+        <label class="checkbox-container">
+          <input type="checkbox" name="plate_recognition" value="1" checked>
+          <span class="checkmark"></span>
+          <div class="checkbox-text">
+            <strong>Number plate OCR</strong>
+            <small>Extract and verify vehicle plates.</small>
+          </div>
+        </label>
+        <div style="height:8px;"></div>
+        <label class="checkbox-container">
+          <input type="checkbox" name="triple_riding" value="1">
+          <span class="checkmark"></span>
+          <div class="checkbox-text">
+            <strong>Triple riding check</strong>
+            <small>Flag motorcycles with 3+ riders.</small>
+          </div>
+        </label>
+        <div style="height:8px;"></div>
+        <label class="checkbox-container">
+          <input type="checkbox" name="red_light" value="1">
+          <span class="checkmark"></span>
+          <div class="checkbox-text">
+            <strong>Red-light check</strong>
+            <small>Possible violation if a vehicle is past the stop line on red.</small>
+          </div>
+        </label>
+        <div style="height:8px;"></div>
+        <label class="checkbox-container">
+          <input type="checkbox" name="parking_detection" value="1">
+          <span class="checkmark"></span>
+          <div class="checkbox-text">
+            <strong>Possible illegal parking</strong>
+            <small>Only when a restricted zone is configured (duration unverifiable from one image).</small>
+          </div>
+        </label>
+        <div style="height:8px;"></div>
+        <label class="checkbox-container">
+          <input type="checkbox" name="seatbelt_detection" value="1">
+          <span class="checkmark"></span>
+          <div class="checkbox-text">
+            <strong>Seat-belt check</strong>
+            <small>Requires a dedicated seat-belt model.</small>
+          </div>
+        </label>
+        <div style="height:8px;"></div>
+        <label class="checkbox-container">
+          <input type="checkbox" name="mobile_phone_detection" value="1">
+          <span class="checkmark"></span>
+          <div class="checkbox-text">
+            <strong>Mobile phone check</strong>
+            <small>Requires phone detection (uses COCO cell-phone class).</small>
+          </div>
+        </label>
+        <div style="height:8px;"></div>
+        <label class="checkbox-container">
+          <input type="checkbox" name="emergency_vehicle_detection" value="1">
+          <span class="checkmark"></span>
+          <div class="checkbox-text">
+            <strong>Emergency vehicle check</strong>
+            <small>Requires a dedicated emergency model (none shipped).</small>
+          </div>
+        </label>
+      </div>
+
+      <button class="button primary upload-btn" type="submit" id="analyze-image-btn" disabled>Analyze Image</button>
+    </form>
+  </section>
+
+  <!-- OPTION 2: RECORD OR UPLOAD VIDEO -->
+  <section class="panel analyzer-card" id="video-card">
+    <div class="panel-head">
+      <div>
+        <span class="eyebrow">OPTION 2 · VIDEO</span>
+        <h2>Record or upload a video</h2>
+      </div>
+      <span class="badge warning">MP4 / AVI / MOV / WebM</span>
+    </div>
+
+    <div class="camera-box">
+      <video id="camera-preview" autoplay muted playsinline class="preview-media" style="display:none;"></video>
+      <video id="recorded-preview" controls class="preview-media" style="display:none;"></video>
+      <div id="camera-placeholder" class="camera-placeholder">
+        <span class="upload-icon">🎥</span>
+        <strong>Camera preview / uploaded video</strong>
+        <span>Use the controls below to record or choose a file</span>
+      </div>
+    </div>
+
+    <div class="camera-controls">
+      <button type="button" class="button secondary" id="start-camera-btn">Start camera</button>
+      <button type="button" class="button secondary" id="record-btn" disabled>● Record</button>
+      <button type="button" class="button secondary" id="stop-record-btn" disabled>■ Stop</button>
+      <label class="button secondary" for="video-input" style="cursor:pointer;">📁 Choose file</label>
+      <input id="video-input" type="file" accept=".mp4,.avi,.mov,.webm,video/*" style="display:none;">
+    </div>
+    <div id="video-name" class="file-name">No video selected</div>
+    <div id="record-timer" class="muted" style="margin-top:6px; display:none;">Recording: <span id="timer-value">0</span>s</div>
+
+    <form method="post" action="{{ url_for('analyze_video') }}" enctype="multipart/form-data"
+          id="video-form" class="upload-form">
+      <input type="hidden" name="source" id="video-source" value="upload">
+      <input type="file" name="video" id="video-file-hidden" style="display:none;">
+
+      <div class="options-box">
+        <label class="checkbox-container">
+          <input type="checkbox" name="helmet_detection" value="1">
+          <span class="checkmark"></span>
+          <div class="checkbox-text">
+            <strong>Helmet detection</strong>
+            <small>Optional — slower on long videos.</small>
+          </div>
+        </label>
+        <div style="height:8px;"></div>
+        <label class="checkbox-container">
+          <input type="checkbox" name="plate_recognition" value="1" checked>
+          <span class="checkmark"></span>
+          <div class="checkbox-text">
+            <strong>Number plate OCR</strong>
+            <small>Extract plates with tracking IDs.</small>
+          </div>
+        </label>
+        <div style="height:8px;"></div>
+        <label class="checkbox-container">
+          <input type="checkbox" name="triple_riding" value="1">
+          <span class="checkmark"></span>
+          <div class="checkbox-text">
+            <strong>Triple riding check</strong>
+            <small>Phase 5 violation.</small>
+          </div>
+        </label>
+        <div style="height:8px;"></div>
+        <label class="checkbox-container">
+          <input type="checkbox" name="red_light" value="1">
+          <span class="checkmark"></span>
+          <div class="checkbox-text">
+            <strong>Red-light check</strong>
+            <small>Requires a visible traffic light.</small>
+          </div>
+        </label>
+        <div style="height:8px;"></div>
+        <label class="checkbox-container">
+          <input type="checkbox" name="parking_detection" value="1" checked>
+          <span class="checkmark"></span>
+          <div class="checkbox-text">
+            <strong>Illegal parking (tracking)</strong>
+            <small>Requires configured restricted zones.</small>
+          </div>
+        </label>
+        <div style="height:8px;"></div>
+        <label class="checkbox-container">
+          <input type="checkbox" name="seatbelt_detection" value="1">
+          <span class="checkmark"></span>
+          <div class="checkbox-text">
+            <strong>Seat-belt check</strong>
+            <small>Requires a dedicated seat-belt model.</small>
+          </div>
+        </label>
+        <div style="height:8px;"></div>
+        <label class="checkbox-container">
+          <input type="checkbox" name="mobile_phone_detection" value="1">
+          <span class="checkmark"></span>
+          <div class="checkbox-text">
+            <strong>Mobile phone check</strong>
+            <small>Requires phone detection (uses COCO cell-phone class).</small>
+          </div>
+        </label>
+        <div style="height:8px;"></div>
+        <label class="checkbox-container">
+          <input type="checkbox" name="emergency_vehicle_detection" value="1">
+          <span class="checkmark"></span>
+          <div class="checkbox-text">
+            <strong>Emergency vehicle check</strong>
+            <small>Requires a dedicated emergency model (none shipped).</small>
+          </div>
+        </label>
+      </div>
+
+      <button class="button primary upload-btn" type="submit" id="analyze-video-btn" disabled>Start Analysis</button>
+    </form>
+  </section>
+</div>
+
+<div class="notice" style="margin-top:18px;">
+  <strong>Detection limits:</strong> a single photo cannot establish how long a vehicle was parked;
+  illegal-parking flags from images are marked <em>possible / unverified</em>. Number plates are
+  never invented — low-confidence OCR is reported as UNVERIFIED. No facial recognition is performed.
+  Challans remain simulated and require administrator approval.
+</div>
+
+<!-- Processing overlay -->
+<div id="processing-overlay" class="processing-overlay" style="display:none;">
+  <div class="processing-box">
+    <div class="spinner"></div>
+    <h3 id="processing-title">Processing…</h3>
+    <p id="processing-sub">Please wait while the AI analyzes your file. This can take a while for videos.</p>
+  </div>
+</div>
+
+<script>
+(function () {
+  const imageInput = document.getElementById('image-input');
+  const imageName = document.getElementById('image-name');
+  const imagePreview = document.getElementById('image-preview');
+  const imagePreviewWrap = document.getElementById('image-preview-wrap');
+  const analyzeImageBtn = document.getElementById('analyze-image-btn');
+  const imageForm = document.getElementById('image-form');
+
+  imageInput.addEventListener('change', function () {
+    const f = this.files && this.files[0];
+    if (!f) { imageName.textContent = 'No file selected'; analyzeImageBtn.disabled = true; imagePreviewWrap.style.display = 'none'; return; }
+    const ok = /\.(jpe?g|png)$/i.test(f.name) && f.size <= 20 * 1024 * 1024;
+    if (!ok) { imageName.textContent = 'Invalid file (JPG/PNG, max 20 MB)'; analyzeImageBtn.disabled = true; imagePreviewWrap.style.display = 'none'; return; }
+    imageName.textContent = f.name + ' (' + (f.size / 1024 / 1024).toFixed(2) + ' MB)';
+    const url = URL.createObjectURL(f);
+    imagePreview.src = url;
+    imagePreviewWrap.style.display = 'block';
+    analyzeImageBtn.disabled = false;
+  });
+
+  imageForm.addEventListener('submit', function () {
+    document.getElementById('processing-title').textContent = 'Analyzing image…';
+    document.getElementById('processing-sub').textContent = 'Running vehicle, helmet, plate and violation detection.';
+    document.getElementById('processing-overlay').style.display = 'flex';
+  });
+
+  // Video
+  const videoInput = document.getElementById('video-input');
+  const videoName = document.getElementById('video-name');
+  const recordedPreview = document.getElementById('recorded-preview');
+  const cameraPreview = document.getElementById('camera-preview');
+  const cameraPlaceholder = document.getElementById('camera-placeholder');
+  const analyzeVideoBtn = document.getElementById('analyze-video-btn');
+  const videoForm = document.getElementById('video-form');
+  const videoFileHidden = document.getElementById('video-file-hidden');
+  const videoSource = document.getElementById('video-source');
+
+  let cameraStream = null;
+  let mediaRecorder = null;
+  let recordedChunks = [];
+  let recordTimer = null;
+  let recordSeconds = 0;
+
+  function setVideoFile(file) {
+    if (!file) return;
+    const ok = /\.(mp4|avi|mov|webm|mkv)$/i.test(file.name) && file.size <= 500 * 1024 * 1024;
+    if (!ok) { videoName.textContent = 'Invalid file (MP4/AVI/MOV/WebM, max 500 MB)'; analyzeVideoBtn.disabled = true; return; }
+    videoName.textContent = file.name + ' (' + (file.size / 1024 / 1024).toFixed(2) + ' MB)';
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    videoFileHidden.files = dt.files;
+    const url = URL.createObjectURL(file);
+    recordedPreview.src = url;
+    recordedPreview.style.display = 'block';
+    cameraPreview.style.display = 'none';
+    cameraPlaceholder.style.display = 'none';
+    analyzeVideoBtn.disabled = false;
+    videoSource.value = 'upload';
+  }
+
+  videoInput.addEventListener('change', function () {
+    const f = this.files && this.files[0];
+    setVideoFile(f);
+  });
+
+  document.getElementById('start-camera-btn').addEventListener('click', async function () {
+    try {
+      cameraStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      cameraPreview.srcObject = cameraStream;
+      cameraPreview.style.display = 'block';
+      cameraPlaceholder.style.display = 'none';
+      recordedPreview.style.display = 'none';
+      document.getElementById('record-btn').disabled = false;
+    } catch (err) {
+      alert('Camera access denied or unavailable: ' + err.message);
+    }
+  });
+
+  document.getElementById('record-btn').addEventListener('click', function () {
+    if (!cameraStream) return;
+    recordedChunks = [];
+    let mimeType = 'video/webm;codecs=vp9';
+    if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/webm;codecs=vp8';
+    if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/webm';
+    mediaRecorder = new MediaRecorder(cameraStream, { mimeType });
+    mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) recordedChunks.push(e.data); };
+    mediaRecorder.onstop = () => {
+      const blob = new Blob(recordedChunks, { type: mimeType });
+      const file = new File([blob], 'recorded_' + Date.now() + '.webm', { type: mimeType });
+      setVideoFile(file);
+      videoSource.value = 'recorded';
+      document.getElementById('record-timer').style.display = 'none';
+      clearInterval(recordTimer);
+    };
+    mediaRecorder.start(250);
+    this.disabled = true;
+    document.getElementById('stop-record-btn').disabled = false;
+    recordSeconds = 0;
+    document.getElementById('timer-value').textContent = '0';
+    document.getElementById('record-timer').style.display = 'block';
+    recordTimer = setInterval(() => {
+      recordSeconds++;
+      document.getElementById('timer-value').textContent = recordSeconds;
+      if (recordSeconds >= 120) document.getElementById('stop-record-btn').click();
+    }, 1000);
+  });
+
+  document.getElementById('stop-record-btn').addEventListener('click', function () {
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+    this.disabled = true;
+    document.getElementById('record-btn').disabled = false;
+  });
+
+  videoForm.addEventListener('submit', function (e) {
+    if (!videoFileHidden.files || !videoFileHidden.files.length) {
+      e.preventDefault();
+      alert('Please choose or record a video first.');
+      return;
+    }
+    document.getElementById('processing-title').textContent = 'Analyzing video…';
+    document.getElementById('processing-sub').textContent = 'Tracking vehicles and detecting events. This can take several minutes.';
+    document.getElementById('processing-overlay').style.display = 'flex';
+  });
+})();
+</script>
+
+<style>
+.analyzer-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+@media (max-width: 900px) {
+  .analyzer-grid { grid-template-columns: 1fr; }
+}
+.analyzer-card { display: flex; flex-direction: column; }
+.preview-wrap { margin: 12px 0; }
+.preview-media {
+  width: 100%; max-height: 260px; object-fit: contain;
+  border: 1px solid #2d3748; border-radius: 10px; background: #0f172a;
+}
+.camera-box { position: relative; min-height: 200px; margin: 12px 0; }
+.camera-placeholder {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 200px; border: 1px dashed #2d3748; border-radius: 10px;
+  background: #0f172a; color: #94a3b8; text-align: center; padding: 16px;
+}
+.camera-controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.processing-overlay {
+  position: fixed; inset: 0; background: rgba(15,23,42,0.75);
+  display: flex; align-items: center; justify-content: center; z-index: 9999;
+}
+.processing-box {
+  background: #1e293b; border: 1px solid #334155; border-radius: 14px;
+  padding: 28px 32px; text-align: center; color: #e2e8f0; max-width: 420px;
+}
+.spinner {
+  width: 42px; height: 42px; margin: 0 auto 14px;
+  border: 4px solid #334155; border-top-color: #60a5fa;
+  border-radius: 50%; animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+{% endblock %}

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edit Profile - Smart Traffic Monitoring</title>
+    <link rel="stylesheet" href="{{ url_for("static", filename="css/style.css") }}">
+</head>
+<body>
+    <nav class="main-nav">
+        <div class="nav-left">
+            <span class="nav-eyebrow">EDIT PROFILE</span>
+            <h2>Edit Profile</h2>
+        </div>
+        <div class="nav-right">
+            <a href="{{ url_for("profile") }}" class="nav-link">Back to Profile</a>
+            <a href="{{ url_for("logout") }}" class="nav-link">Logout</a>
+        </div>
+    </div>
+    
+    <div class="page-header">
+        <h2>Edit Profile</h2>
+    </div>
+    
+    <div class="panel">
+        <div class="panel-body">
+            {% if error %}
+            <div class="alert alert-error">{{ error }}</div>
+            {% endif %}
+            
+            <form method="POST" action="{{ url_for("profile_edit") }}">
+                <div class="form-group">
+                    <label>Full Name</label>
+                    <input type="text" name="full_name" value="{{ user.full_name if user.full_name else '' }}" required>
+                </div>
+                <div class="form-group">
+                    <label>Email</label>
+                    <input type="email" name="email" value="{{ user.email if user.email else '' }}" required>
+                </div>
+                <button type="submit" class="btn-submit">Save Changes</button>
+                <a href="{{ url_for("profile") }}" class="btn-cancel">Cancel</a>
+            </form>
+        </div>
+    </div>
+    
+    <footer class="main-footer">
+        <p>Smart Traffic Monitoring - Edit Profile</p>
+    </footer>
+</body>
+</html>

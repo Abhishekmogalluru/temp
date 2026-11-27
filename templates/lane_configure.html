@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Lane Configuration | SmartTraffic{% endblock %}
+{% block heading %}Lane Boundary Configuration{% endblock %}
+{% block content %}
+
+<section class="welcome">
+  <div>
+    <span class="eyebrow">ADMINISTRATOR TOOL</span>
+    <h2>Configure Lane Boundaries</h2>
+    <p>Define road lanes and permitted travel directions for lane violation detection.</p>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">LANE CONFIGURATION FORM</span>
+      <h2>Lane Definition</h2>
+    </div>
+  </div>
+  
+  <p>Each lane requires a JSON object with the following properties:</p>
+  
+  <ul>
+    <li><strong>id:</strong> Unique integer identifier for the lane</li>
+    <li><strong>name:</strong> Optional human-readable name (e.g., "Northbound", "Left Turn")</li>
+    <li><strong>points:</strong> Polygon vertices defining the lane boundary as [[x1, y1], [x2, y2], ...]</li>
+    <li><strong>permitted_directions:</strong> List of allowed travel directions: 
+      <code>["north", "south", "east", "west", "both"]</code></li>
+  </ul>
+  
+  <p>Example configuration:</p>
+  <pre>
+[{"id": 1, "name": "Northbound", "points": [[100, 500], [600, 500], [600, 100], [100, 100]], "permitted_directions": ["north"]},
+ {"id": 2, "name": "Southbound", "points": [[100, 600], [600, 600], [600, 500], [100, 500]], "permitted_directions": ["south"]}]</pre>
+
+<form action="{{ url_for('lane_configure') }}" method="POST" class="config-form">
+  <div class="form-group">
+    <label for="lane_config">Lane Configuration JSON</label>
+    <textarea id="lane_config" name="lane_config" rows="15" cols="100"
+      placeholder='[{"id": 1, "name": "Northbound", "points": [[100, 500], [600, 500], [600, 100], [100, 100]], "permitted_directions": ["north"]}]'>
+    </textarea>
+    <small>Paste the JSON array defining all lanes for this camera setup.</small>
+  </div>
+  
+  <div class="form-actions">
+    <button type="submit" class="button primary">Save Configuration</button>
+    <button type="button" class="button secondary" onclick="window.history.back()">Cancel</button>
+  </div>
+</form>
+
+<h3>Current Configuration:</h3>
+<div id="current-config">
+  {% if lane_config and lane_config.lanes %}
+    <pre>{{ lane_config.lanes|tojson(indent=2) }}</pre>
+  {% else %}
+    <p>No lane configuration set. Add lanes above to enable detection.</p>
+  {% endif %}
+</div>
+
+{% endblock %}
+
+<script>
+function resetLaneConfig() {
+  if (confirm("Reset lane configuration to default (no lanes)?")) {
+    // This will be handled by the server-side reset
+    alert("Configuration reset - please resubmit the form");
+  }
+}
+</script>

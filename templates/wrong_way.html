@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wrong-Way Vehicle Detection - Smart Traffic Monitoring</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <nav class="main-nav">
+        <div class="nav-left">
+            <span class="nav-eyebrow">WRONG-WAY DETECTION</span>
+            <h2>Wrong-Way Vehicle Detection</h2>
+        </div>
+        <div class="nav-right">
+            <span class="nav-user">Logged in as: {{ session.username if session else 'Guest' }}</span>
+            <a href="{{ url_for('logout') }}" class="nav-link">Logout</a>
+        </div>
+    </nav>
+
+    <div class="page-header">
+        <h1>Wrong-Way Vehicle Detection</h1>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Monitoring Statistics</h2>
+            </div>
+        </div>
+        <div class="panel-body">
+            <div class="overview-grid">
+                <div class="overview-card total-vehicles">
+                    <h3>Total Vehicles Monitored</h3>
+                    <strong>{{ stats.total_vehicles|default(0) }}</strong>
+                </div>
+                <div class="overview-card wrong-way-detected">
+                    <h3>Wrong-Way Detected</h3>
+                    <strong>{{ stats.wrong_way_vehicles|default(0) }}</strong>
+                </div>
+                <div class="overview-card pending">
+                    <h3>Pending Violations</h3>
+                    <strong>{{ stats.violations|default(0) }}</strong>
+                </div>
+                <div class="overview-card approved">
+                    <h3>Approved</h3>
+                    <strong>{{ stats.approved|default(0) }}</strong>
+                </div>
+                <div class="overview-card rejected">
+                    <h3>Rejected</h3>
+                    <strong>{{ stats.rejected|default(0) }}</strong>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Violation History</h2>
+            </div>
+        </div>
+        <div class="panel-body">
+            <div class="recent-detections">
+                <p>No violations recorded yet.</p>
+                <table width="100%" border="0">
+                    <tr>
+                        <th>Track ID</th>
+                        <th>Vehicle Type</th>
+                        <th>Detected Direction</th>
+                        <th>Expected Direction</th>
+                        <th>Confidence</th>
+                        <th>Timestamp</th>
+                    </tr>
+                    {% for v in violations %}
+                    <tr class="{{ 'approved' if v.review_status == 'APPROVED' else 'rejected' if v.review_status == 'REJECTED' else 'pending' }}">
+                        <td>{{ v.tracking_id }}</td>
+                        <td>{{ v.vehicle_type|title if v.vehicle_type else 'unknown' }}</td>
+                        <td>{{ v.detected_direction }}</td>
+                        <td>{{ v.expected_direction }}</td>
+                        <td>{{ v.confidence|default(0)|round(2) }}</td>
+                        <td>{{ v.timestamp|default('N/A') }}</td>
+                    </tr>
+                    {% endfor %}
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Detection Settings</h2>
+            </div>
+        </div>
+        <div class="panel-body">
+            <form method="POST" action="/wrong-way/start" enctype="multipart/form-data">
+                <div class="form-group">
+                    <label>Select Video File:</label>
+                    <input type="file" name="video_file" accept="video/*" required>
+                </div>
+                <button type="submit" class="btn-primary">Start Detection</button>
+            </form>
+            <p>Note: Videos are processed using the existing YOLO vehicle detection and ByteTrack tracking system.</p>
+        </div>
+    </div>
+
+    <footer class="main-footer">
+        <p>Smart Traffic Monitoring - Wrong-Way Vehicle Detection System</p>
+    </footer>
+</body>
+</html>

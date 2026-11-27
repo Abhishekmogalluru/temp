@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% block title %}Illegal Parking History | SmartTraffic{% endblock %}
+{% block heading %}Illegal Parking Violation History{% endblock %}
+{% block content %}
+
+<section class="welcome">
+  <div>
+    <span class="eyebrow">EVIDENCE LOG · PHASE 6</span>
+    <h2>Possible Illegal Parking Records</h2>
+    <p>
+      These are automated detections of vehicles that remained stationary inside restricted
+      zones beyond the configured waiting duration. They are <strong>possible violations</strong>
+      until an administrator reviews the evidence and confirms or dismisses them.
+    </p>
+  </div>
+  <a class="button primary" href="{{ url_for('illegal_parking_dashboard') }}#analyze">＋ Analyze a video</a>
+</section>
+
+<section class="stats-grid">
+  <article class="stat-card stat-alert">
+    <span class="stat-label">Total Records</span>
+    <strong>{{ counts.get('Total', 0) }}</strong>
+    <span class="stat-foot">Possible violations detected</span>
+  </article>
+  <article class="stat-card stat-warning">
+    <span class="stat-label">Pending Review</span>
+    <strong>{{ counts.get('Pending Review', 0) }}</strong>
+    <span class="stat-foot">Awaiting administrator verification</span>
+  </article>
+  <article class="stat-card stat-success">
+    <span class="stat-label">Confirmed</span>
+    <strong>{{ counts.get('Confirmed', 0) }}</strong>
+    <span class="stat-foot">Verified illegal parking</span>
+  </article>
+  <article class="stat-card">
+    <span class="stat-label">Dismissed</span>
+    <strong>{{ counts.get('Dismissed', 0) }}</strong>
+    <span class="stat-foot">Insufficient evidence / false positive</span>
+  </article>
+</section>
+
+<section class="panel filter-panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">FILTER LOG</span>
+      <h2>Search &amp; Filter Records</h2>
+    </div>
+  </div>
+  <form method="get" action="{{ url_for('illegal_parking_history') }}" class="filters-form">
+    <div class="filter-group">
+      <label for="status">Verification Status</label>
+      <select name="status" id="status">
+        <option value="ALL" {{ 'selected' if current_status == 'ALL' else '' }}>All Statuses</option>
+        <option value="Pending Review" {{ 'selected' if current_status == 'Pending Review' else '' }}>Pending Review</option>
+        <option value="Confirmed" {{ 'selected' if current_status == 'Confirmed' else '' }}>Confirmed</option>
+        <option value="Dismissed" {{ 'selected' if current_status == 'Dismissed' else '' }}>Dismissed</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label for="zone">Restricted Zone</label>
+      <select name="zone" id="zone">
+        <option value="ALL" {{ 'selected' if current_zone == 'ALL' else '' }}>All Zones</option>
+        {% for zone in zones %}
+        <option value="{{ zone.id }}" {{ 'selected' if current_zone == zone.id|string else '' }}>{{ zone.zone_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="filter-actions">
+      <button type="submit" class="button primary">Apply Filters</button>
+      <a href="{{ url_for('illegal_parking_history') }}" class="button secondary">Reset</a>
+    </div>
+  </form>
+</section>
+
+<section class="panel panel-violations">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow eyebrow-danger">EVIDENCE LOG</span>
+      <h2>Parking Violation Records ({{ violations|length }})</h2>
+    </div>
+    <span class="badge warning">Human Verification Required</span>
+  </div>
+
+  {% if violations %}
+  <div class="violations-grid">
+    {% for v in violations %}
+    <div class="violation-card">
+      <div class="violation-thumb-wrap">
+        {% if v.evidence_snapshot %}
+          <img src="{{ url_for('result_file', filename=v.evidence_snapshot) }}" alt="Parking evidence" class="violation-thumb">
+        {% else %}
+          <div class="empty-icon">📷</div>
+        {% endif %}
+        <span class="thumb-badge">Incident #{{ v.id }}</span>
+      </div>
+
+      <div class="violation-meta">
+        <div class="violation-title">
+          <span class="danger-dot">●</span>
+          <strong>Possible Illegal Parking</strong>
+        </div>
+        <div class="violation-row"><span>Target Vehicle:</span> <strong>{{ v.vehicle_type }} #{{ v.track_id }}</strong></div>
+        <div class="violation-row"><span>Restricted Zone:</span> <strong>{{ v.zone_name }}</strong></div>
+        <div class="violation-row"><span>Parking Duration:</span> <strong>{{ v.parking_duration }} s</strong></div>
+        <div class="violation-row"><span>Time / Frame:</span> <span>{{ v.timestamp_str }} (Frame {{ v.frame_number }})</span></div>
+        <div class="violation-row"><span>AI Confidence:</span> <strong>{{ (v.confidence * 100)|round(0) }}%</strong></div>
+        <div class="violation-row"><span>Fine (simulated):</span> <span>₹{{ v.fine_amount }}</span></div>
+        <div class="violation-row">
+          <span>Status:</span>
+          {% if v.status == 'Confirmed' %}
+            <span class="badge success">CONFIRMED</span>
+          {% elif v.status == 'Dismissed' %}
+            <span class="badge danger">DISMISSED</span>
+          {% else %}
+            <span class="badge warning">PENDING REVIEW</span>
+          {% endif %}
+        </div>
+        {% if v.notes %}
+        <div class="violation-row"><span style="font-size: 10px; color: #a0aec0;">{{ v.notes }}</span></div>
+        {% endif %}
+
+        {% if session.get('role') == 'admin' %}
+        <div class="review-actions">
+          {% if v.status == 'Pending Review' %}
+          <form action="{{ url_for('illegal_parking_review', violation_id=v.id) }}" method="post" style="display: flex; gap: 6px; width: 100%;">
+            <button type="submit" name="status" value="Confirmed" class="action-btn confirm-btn">✓ Confirm</button>
+            <button type="submit" name="status" value="Dismissed" class="action-btn dismiss-btn">✕ Dismiss</button>
+          </form>
+          {% else %}
+          <form action="{{ url_for('illegal_parking_review', violation_id=v.id) }}" method="post">
+            <button type="submit" name="status" value="Pending Review" class="action-btn reset-btn">↺ Reset to Pending</button>
+          </form>
+          {% endif %}
+        </div>
+
+        {% if v.status == 'Confirmed' %}
+          {% set ns = namespace(challan=None) %}
+          {% for c in challans %}
+            {% if c.source_name == 'illegal_parking:' ~ v.id %}{% set ns.challan = c %}{% endif %}
+          {% endfor %}
+          <div class="review-actions" style="margin-top: 8px;">
+            {% if ns.challan %}
+              <span class="badge success">Challan {{ ns.challan.challan_no }} (simulated)</span>
+            {% else %}
+            <form action="{{ url_for('illegal_parking_challan', violation_id=v.id) }}" method="post">
+              <button type="submit" class="action-btn confirm-btn">🧾 Generate simulated challan</button>
+            </form>
+            {% endif %}
+          </div>
+        {% endif %}
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">🅿️</div>
+    <h3>No parking violations match your filter</h3>
+    <p>Analyze a video with a configured restricted zone, or adjust the filters above.</p>
+  </div>
+  {% endif %}
+</section>
+
+{% if challans %}
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">SIMULATED CHALLANS</span>
+      <h2>Issued Parking Challans ({{ challans|length }})</h2>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Challan No.</th><th>Vehicle</th><th>Fine</th><th>Rule</th><th>Status</th><th>Issued</th><th>Due</th></tr>
+      </thead>
+      <tbody>
+        {% for c in challans %}
+        <tr>
+          <td><strong>{{ c.challan_no }}</strong></td>
+          <td>{{ c.vehicle_type }} #{{ c.track_id }}</td>
+          <td>₹{{ c.fine_amount }}</td>
+          <td>{{ c.rule_section }}</td>
+          <td><span class="badge warning">{{ c.status }}</span></td>
+          <td>{{ c.created_at }}</td>
+          <td>{{ c.due_date }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<div class="notice">
+  <strong>Simulation notice:</strong> detections remain “possible violations” until an
+  administrator confirms them from the evidence image. Challans are generated locally for
+  academic demonstration only — no government, payment, or external penalty system is contacted.
+</div>
+{% endblock %}

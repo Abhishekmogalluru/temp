@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Upload Video | SmartTraffic{% endblock %}
+{% block heading %}Upload Traffic Video{% endblock %}
+{% block content %}
+<section class="panel upload-panel">
+  <span class="eyebrow">INTELLIGENT TRAFFIC SURVEILLANCE · PHASES 2–5</span>
+  <h2>Analyze a road traffic video</h2>
+  <p class="muted">
+    Upload a traffic recording to track vehicles with ByteTrack, monitor helmet safety, extract license plates with ANPR OCR, and detect traffic violations (No Helmet, Triple Riding, Red Light).
+  </p>
+
+  <form method="post" enctype="multipart/form-data" class="upload-form">
+    <label class="drop-zone" for="video">
+      <span class="upload-icon">↑</span>
+      <strong>Choose a traffic video</strong>
+      <span>Supported formats: MP4, AVI, MOV · Maximum 500 MB</span>
+      <input id="video" name="video" type="file" accept=".mp4,.avi,.mov" required>
+    </label>
+    <div id="file-name" class="file-name">No file selected</div>
+
+    <!-- Multi-Rule Detection Toggles -->
+    <div class="options-box">
+      <label class="checkbox-container">
+        <input type="checkbox" name="helmet_detection" value="1" checked>
+        <span class="checkmark"></span>
+        <div class="checkbox-text">
+          <strong>No Helmet Detection (Phase 3)</strong>
+          <small>Runs YOLOv8-Helmet model to identify motorcycle riders without helmets.</small>
+        </div>
+      </label>
+
+      <div style="height: 10px;"></div>
+
+      <label class="checkbox-container">
+        <input type="checkbox" name="triple_riding" value="1" checked>
+        <span class="checkmark"></span>
+        <div class="checkbox-text">
+          <strong>Triple Riding Detection (Phase 5)</strong>
+          <small>Detects motorcycles carrying three or more visible riders.</small>
+        </div>
+      </label>
+
+      <div style="height: 10px;"></div>
+
+      <label class="checkbox-container">
+        <input type="checkbox" name="red_light" value="1" checked>
+        <span class="checkmark"></span>
+        <div class="checkbox-text">
+          <strong>Red Light &amp; Stop-Line Violation (Phase 5)</strong>
+          <small>Identifies vehicles crossing the designated stop line during an active red signal.</small>
+        </div>
+      </label>
+
+      <div style="height: 10px;"></div>
+
+      <label class="checkbox-container">
+        <input type="checkbox" name="plate_recognition" value="1" checked>
+        <span class="checkmark"></span>
+        <div class="checkbox-text">
+          <strong>Automatic Number Plate Recognition (Phase 4 ANPR)</strong>
+          <small>Localizes license plates and extracts alphanumeric characters with OCR.</small>
+        </div>
+      </label>
+    </div>
+
+    <div class="model-status-row">
+      <span class="model-pill">✓ Vehicle Tracker: YOLOv8n</span>
+      <span class="model-pill">✓ Helmet Detector: YOLOv8n</span>
+      <span class="model-pill">✓ Plate Detector: YOLOv8n-Plate</span>
+      <span class="model-pill">✓ OCR: PaddleOCR / EasyOCR</span>
+      <span class="model-pill">✓ Signal: Computer Vision / Demo Cycle</span>
+      <span class="model-pill">✓ Codec: H.264 (Browser Playback)</span>
+    </div>
+
+    <button class="button primary upload-btn" type="submit">Start video analysis</button>
+  </form>
+
+  <div class="notice">
+    <strong>Academic Prototype:</strong> All models run locally on CPU/GPU. Detected violations are marked for human officer verification in the Traffic Violations portal.
+  </div>
+</section>
+
+<script>
+document.getElementById("video").addEventListener("change", function () {
+  document.getElementById("file-name").textContent = this.files.length ? this.files[0].name : "No file selected";
+});
+</script>
+{% endblock %}

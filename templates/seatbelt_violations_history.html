@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block title %}Seat-Belt Violations | SmartTraffic{% endblock %}
+{% block heading %}Seat-Belt Violation Review{% endblock %}
+{% block content %}
+
+<section class="welcome">
+  <div>
+    <span class="eyebrow">SAFETY · SEAT BELT</span>
+    <h2>Possible Seat-Belt Violations</h2>
+    <p>
+      Automated observations of drivers who appear not to be wearing a seat belt,
+      confirmed across multiple frames. These are <strong>possible violations</strong>
+      until an administrator reviews the evidence. A dedicated seat-belt model is
+      required; when it is unavailable no violations are produced.
+    </p>
+  </div>
+  <a class="button primary" href="{{ url_for('dashboard') }}">Analyze more footage</a>
+</section>
+
+<section class="stats-grid">
+  <article class="stat-card stat-alert">
+    <span class="stat-label">Total Records</span>
+    <strong>{{ counts.get('Total', 0) }}</strong>
+    <span class="stat-foot">Possible violations detected</span>
+  </article>
+  <article class="stat-card stat-warning">
+    <span class="stat-label">Pending Review</span>
+    <strong>{{ counts.get('Pending Review', 0) }}</strong>
+    <span class="stat-foot">Awaiting verification</span>
+  </article>
+  <article class="stat-card stat-success">
+    <span class="stat-label">Confirmed</span>
+    <strong>{{ counts.get('Confirmed', 0) }}</strong>
+    <span class="stat-foot">Verified offences</span>
+  </article>
+  <article class="stat-card">
+    <span class="stat-label">Dismissed</span>
+    <strong>{{ counts.get('Dismissed', 0) }}</strong>
+    <span class="stat-foot">Insufficient evidence</span>
+  </article>
+</section>
+
+<section class="panel filter-panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">FILTER LOG</span>
+      <h2>Search &amp; Filter</h2>
+    </div>
+  </div>
+  <form method="get" action="{{ url_for('seatbelt_violations_page') }}" class="filters-form">
+    <div class="filter-group">
+      <label for="status">Verification Status</label>
+      <select name="status" id="status">
+        <option value="ALL" {{ 'selected' if current_status == 'ALL' else '' }}>All Statuses</option>
+        <option value="Pending Review" {{ 'selected' if current_status == 'Pending Review' else '' }}>Pending Review</option>
+        <option value="Confirmed" {{ 'selected' if current_status == 'Confirmed' else '' }}>Confirmed</option>
+        <option value="Dismissed" {{ 'selected' if current_status == 'Dismissed' else '' }}>Dismissed</option>
+      </select>
+    </div>
+    <div class="filter-actions">
+      <button type="submit" class="button primary">Apply Filters</button>
+      <a href="{{ url_for('seatbelt_violations_page') }}" class="button secondary">Reset</a>
+    </div>
+  </form>
+</section>
+
+<section class="panel panel-violations">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow eyebrow-danger">EVIDENCE LOG</span>
+      <h2>Seat-Belt Violation Records ({{ violations|length }})</h2>
+    </div>
+    <span class="badge warning">Human Verification Required</span>
+  </div>
+
+  {% if violations %}
+  <div class="violations-grid">
+    {% for v in violations %}
+    <div class="violation-card">
+      <div class="violation-thumb-wrap">
+        {% if v.evidence_snapshot %}
+          <img src="{{ url_for('result_file', filename=v.evidence_snapshot) }}" alt="Evidence" class="violation-thumb">
+        {% else %}
+          <div class="empty-icon">📷</div>
+        {% endif %}
+        <span class="thumb-badge">Incident #{{ v.id }}</span>
+      </div>
+      <div class="violation-meta">
+        <div class="violation-title">
+          <span class="danger-dot">●</span>
+          <strong>Possible Seat-Belt Violation</strong>
+        </div>
+        <div class="violation-row"><span>Vehicle:</span> <strong>{{ v.vehicle_type }} #{{ v.track_id }}</strong></div>
+        <div class="violation-row"><span>Time / Frame:</span> <span>{{ v.timestamp_str }} (Frame {{ v.frame_number }})</span></div>
+        <div class="violation-row"><span>AI Confidence:</span> <strong>{{ (v.confidence * 100)|round(0) }}%</strong></div>
+        <div class="violation-row"><span>Fine (simulated):</span> <span>₹{{ v.fine_amount }}</span></div>
+        <div class="violation-row">
+          <span>Status:</span>
+          {% if v.status == 'Confirmed' %}<span class="badge success">CONFIRMED</span>
+          {% elif v.status == 'Dismissed' %}<span class="badge danger">DISMISSED</span>
+          {% else %}<span class="badge warning">PENDING REVIEW</span>{% endif %}
+        </div>
+        {% if v.notes %}<div class="violation-row"><span style="font-size:10px;color:#a0aec0;">{{ v.notes }}</span></div>{% endif %}
+
+        {% if session.get('role') == 'admin' %}
+        <div class="review-actions">
+          {% if v.status == 'Pending Review' %}
+          <form action="{{ url_for('seatbelt_violation_review', violation_id=v.id) }}" method="post" style="display:flex;gap:6px;width:100%;">
+            <button type="submit" name="status" value="Confirmed" class="action-btn confirm-btn">✓ Confirm</button>
+            <button type="submit" name="status" value="Dismissed" class="action-btn dismiss-btn">✕ Dismiss</button>
+          </form>
+          {% else %}
+          <form action="{{ url_for('seatbelt_violation_review', violation_id=v.id) }}" method="post">
+            <button type="submit" name="status" value="Pending Review" class="action-btn reset-btn">↺ Reset to Pending</button>
+          </form>
+          {% endif %}
+        </div>
+        {% if v.status == 'Confirmed' %}
+        <div class="review-actions" style="margin-top:8px;">
+          {% set ns = namespace(challan=None) %}
+          {% for c in challans %}{% if c.source_name == 'seatbelt:' ~ v.id %}{% set ns.challan = c %}{% endif %}{% endfor %}
+          {% if ns.challan %}
+            <span class="badge success">Challan {{ ns.challan.challan_no }} (simulated)</span>
+          {% else %}
+          <form action="{{ url_for('seatbelt_violation_challan', violation_id=v.id) }}" method="post">
+            <button type="submit" class="action-btn confirm-btn">🧾 Generate simulated challan</button>
+          </form>
+          {% endif %}
+        </div>
+        {% endif %}
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">🪢</div>
+    <h3>No seat-belt violations recorded</h3>
+    <p>Requires a dedicated seat-belt model and video where the driver region is visible.</p>
+  </div>
+  {% endif %}
+</section>
+
+{% if challans %}
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">SIMULATED CHALLANS</span>
+      <h2>Issued Seat-Belt Challans ({{ challans|length }})</h2>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Challan No.</th><th>Vehicle</th><th>Fine</th><th>Rule</th><th>Status</th><th>Issued</th><th>Due</th></tr></thead>
+      <tbody>
+        {% for c in challans %}
+        <tr>
+          <td><strong>{{ c.challan_no }}</strong></td>
+          <td>{{ c.vehicle_type }} #{{ c.track_id }}</td>
+          <td>₹{{ c.fine_amount }}</td>
+          <td>{{ c.rule_section }}</td>
+          <td><span class="badge warning">{{ c.status }}</span></td>
+          <td>{{ c.created_at }}</td>
+          <td>{{ c.due_date }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<div class="notice">
+  <strong>Simulation notice:</strong> detections are <em>possible</em> violations until an
+  administrator confirms them. Requires a dedicated seat-belt model; when the model is
+  unavailable no violations are produced. Challans are simulated and never sent externally.
+</div>
+{% endblock %}

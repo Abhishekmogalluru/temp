@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Challan Management - Smart Traffic Monitoring</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <nav class="main-nav">
+        <div class="nav-left">
+            <span class="nav-eyebrow">CHALLAN MANAGEMENT</span>
+            <h2>Challans</h2>
+        </div>
+        <div class="nav-right">
+            <span class="nav-user">Logged in as: {{ session.username if session else 'Guest' }}</span>
+            <a href="{{ url_for('logout') }}" class="nav-link">Logout</a>
+        </div>
+    </nav>
+
+    <div class="page-header">
+        <h1>Challan Management</h1>
+    </div>
+
+    <div class="overview-section">
+        <div class="overview-grid">
+            <div class="overview-card total-challans">
+                <h3>Total Challans</h3>
+                <strong>{{ challans|length }}</strong>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Challan Records</h2>
+            </div>
+        </div>
+        <div class="panel-body">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Challan No.</th>
+                        <th>Vehicle</th>
+                        <th>Violation</th>
+                        <th>Fine</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in challans %}
+                    <tr class="{{ 'success' if c.status == 'Approved' else 'error' if c.status == 'Rejected' else 'pending' }}">
+                        <td>{{ c.challan_no }}</td>
+                        <td>{{ c.vehicle_type }}</td>
+                        <td>{{ c.violation_type }}</td>
+                        <td>{{ c.fine_amount }}</td>
+                        <td>
+                            <span class="status-{{ c.status.lower }}">{{ c.status|capitalize }}</span>
+                        </td>
+                        <td>
+                            {% if c.status != 'Approved' %}
+                            <form method="POST" action="{{ url_for('approve_challan', challan_id=c.id) }}" style="display:inline;">
+                                <button type="submit" class="btn-mini btn-success">Approve</button>
+                            </form>
+                            <form method="POST" action="{{ url_for('reject_challan', challan_id=c.id) }}" style="display:inline;">
+                                <button type="submit" class="btn-mini btn-error">Reject</button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            
+            {% if challans|length == 0 %}
+            <p>No challan records found.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <footer class="main-footer">
+        <p>Smart Traffic Monitoring System - Phase 11</p>
+    </footer>
+</body>
+</html>

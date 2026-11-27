@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Lane Violation Detection | SmartTraffic{% endblock %}
+{% block heading %}Lane Violation Detection{% endblock %}
+{% block content %}
+
+<section class="welcome">
+  <div>
+    <span class="eyebrow">PHASE 6 · LANE VIOLATION ENFORCEMENT</span>
+    <h2>Lane Boundary Violations</h2>
+    <p>Detection of vehicles crossing configured lane boundaries in a prohibited manner. 
+    Administrator-configured lane rules are strictly enforced.</p>
+  </div>
+  <a class="button primary" href="{{ url_for('upload_video') }}">＋ Analyze a video</a>
+</section>
+
+<!-- Lane Configuration Summary -->
+{% if lane_config and lane_config.lanes %}
+<section class="stats-grid">
+  <article class="stat-card stat-info">
+    <span class="stat-label">Active Lanes</span>
+    <strong>{{ lane_config|length }}</strong>
+    <span class="stat-foot">Configured for this camera setup</span>
+  </article>
+  <article class="stat-card stat-warning">
+    <span class="stat-label">Violations Detected</span>
+    <strong>{{ stats.lane_violations|default(0) }}</strong>
+    <span class="stat-foot">Pending officer review</span>
+  </article>
+</section>
+{% else %}
+<section class="stats-grid">
+  <article class="stat-card stat-info">
+    <span class="stat-label">Active Lanes</span>
+    <strong>0</strong>
+    <span class="stat-foot">Configure lane boundaries below</span>
+  </article>
+</section>
+{% endif %}
+
+<!-- Lane Configuration Panel -->
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">LANE CONFIGURATION</span>
+      <h2>Define Road Lanes</h2>
+      <p>Draw lane boundaries and specify permitted travel directions. 
+      Without configuration, no lane violation detection is performed.</p>
+    </div>
+  </div>
+  
+  {% if lane_config and lane_config.lanes %}
+  <div class="lane-config-preview">
+    <h3>Current Lane Configuration:</h3>
+    <div class="lane-preview-grid">
+    {% for lane in lane_config.lanes %}
+      <div class="lane-preview-item">
+        <strong>Lane {{ lane.id }}</strong>: {{ lane.name or 'Unnamed' }}</strong><br>
+        Permitted: {{ ', '.join(lane.permitted_directions if hasattr(lane, 'permitted_directions') else ['both']) }}<br>
+        <small>Points: {{ lane.points|length }} vertices</small>
+      </div>
+    {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+  
+  <form action="{{ url_for('lane_configure') }}" method="POST" class="lane-config-form">
+    <div class="form-group">
+      <label for="lane_data">Lane Configuration (JSON)</label>
+      <textarea id="lane_data" name="lane_data" rows="10" cols="80"
+        placeholder='[{"id": 1, "name": "Northbound", "points": [[100, 500], [600, 500], [600, 100], [100, 100]], "permitted_directions": ["north"]}, {"id": 2, "name": "Southbound", "points": [[100, 600], [600, 600], [600, 500], [100, 500]], "permitted_directions": ["south"]}]'>
+      </textarea>
+      <small>Each lane requires: id, name (optional), points (polygon vertices), and permitted_directions.</small>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="button primary">Save Lane Configuration</button>
+      <button type="button" class="button secondary" onclick="resetLaneConfig()">Reset</button>
+    </div>
+  </form>
+</section>
+
+<!-- Detection Instructions -->
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">DETECTION RULES</span>
+      <h2>How Lane Violations Are Detected</h2>
+    </div>
+  </div>
+  <div class="panel-body">
+    <ul>
+      <li><strong>Lane assignment:</strong> Vehicles are assigned to lanes based on their x-position in the frame</li>
+      <li><strong>Boundary crossing:</strong> A violation occurs when a vehicle crosses a lane polygon boundary</li>
+      <li><strong>Direction check:</strong> The vehicle's travel direction is compared against permitted directions for that lane</li>
+      <li><strong>Multi-frame confirmation:</strong> Violations are confirmed across consecutive frames to reduce false positives</li>
+      <li><strong>Evidence captured:</strong> Snapshot images saved with lane ID, track ID, and timestamp</li>
+      <li><strong>Admin approval:</strong> All violations require officer review before challan generation</li>
+    </ul>
+  </div>
+</section>
+
+<div class="notice">
+  <strong>Important:</strong> Lane violation detection requires administrator configuration of lane boundaries and permitted directions. 
+  Without configuration, all vehicles are tracked but no lane violations will be flagged.
+</div>
+
+{% endblock %}

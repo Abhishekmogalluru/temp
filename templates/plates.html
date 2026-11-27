@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Number Plates | SmartTraffic{% endblock %}
+{% block heading %}Automatic Number Plate Recognition (ANPR){% endblock %}
+{% block content %}
+<section class="welcome">
+  <div>
+    <span class="eyebrow">PHASE 4 · VEHICLE IDENTIFICATION & ANPR</span>
+    <h2>Vehicle Registration Plate Recognition</h2>
+    <p>Automated localization of license plates via YOLOv8, high-contrast preprocessing, and OCR character extraction.</p>
+  </div>
+  <a class="button primary" href="{{ url_for('upload_video') }}">＋ Scan a new video</a>
+</section>
+
+<!-- ANPR Metrics -->
+<section class="stats-grid">
+  <article class="stat-card">
+    <span class="stat-label">Total Plates Scanned</span>
+    <strong>{{ total_plates }}</strong>
+    <span class="stat-foot">Extracted across video sessions</span>
+  </article>
+  <article class="stat-card stat-success">
+    <span class="stat-label">Verified Plates</span>
+    <strong>{{ verified_count }}</strong>
+    <span class="stat-foot">High confidence &amp; standard format</span>
+  </article>
+  <article class="stat-card stat-warning">
+    <span class="stat-label">Unverified / Obscured</span>
+    <strong>{{ unverified_count }}</strong>
+    <span class="stat-foot">Low confidence or partial view</span>
+  </article>
+  <article class="stat-card">
+    <span class="stat-label">Active OCR Engines</span>
+    <strong style="font-size: 20px; margin-top: 18px;">PaddleOCR / EasyOCR</strong>
+    <span class="stat-foot">Preprocessed with CLAHE &amp; Bilateral Filter</span>
+  </article>
+</section>
+
+<!-- Plates Records Table -->
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">RECOGNITION LOG</span>
+      <h2>Scanned License Plate Records</h2>
+    </div>
+    <span class="model-pill">YOLOv8-Plate + Preprocessed OCR</span>
+  </div>
+
+  {% if plates %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Plate Crop</th>
+          <th>Registration Number</th>
+          <th>Associated Vehicle</th>
+          <th>OCR Confidence</th>
+          <th>Status</th>
+          <th>Video Source</th>
+          <th>Timestamp</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for p in plates %}
+        <tr>
+          <td>
+            {% if p.snapshot_path %}
+              <div class="plate-crop-cell">
+                <img src="{{ url_for('result_file', filename=p.snapshot_path) }}" alt="Plate Crop" class="plate-crop-img">
+              </div>
+            {% else %}
+              <span class="muted-text">—</span>
+            {% endif %}
+          </td>
+          <td>
+            <span class="plate-badge {{ 'plate-badge-unverified' if p.status == 'UNVERIFIED' else '' }}">
+              {{ p.plate_text }}
+            </span>
+          </td>
+          <td><strong>{{ p.vehicle_type }} #{{ p.track_id }}</strong></td>
+          <td>
+            <div class="conf-bar-wrap">
+              <span class="conf-text">{{ (p.confidence * 100)|round(0) }}%</span>
+              <div class="conf-bar"><div class="conf-fill" style="width: {{ (p.confidence * 100)|round(0) }}%;"></div></div>
+            </div>
+          </td>
+          <td>
+            {% if p.status == 'VERIFIED' %}
+              <span class="badge success">VERIFIED</span>
+            {% else %}
+              <span class="badge warning">UNVERIFIED</span>
+            {% endif %}
+          </td>
+          <td>{{ p.source_name }}</td>
+          <td>{{ p.created_at }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">🪪</div>
+    <h3>No license plates recognized yet</h3>
+    <p>Upload a road traffic video to detect vehicles, read plates, and record ANPR events.</p>
+    <a class="button primary" href="{{ url_for('upload_video') }}">Upload a video to scan</a>
+  </div>
+  {% endif %}
+</section>
+
+<div class="notice">
+  <strong>Academic Prototype:</strong> Automatic Number Plate Recognition (ANPR) is executed locally using computer vision and deep learning models. This prototype does not connect to real government registration databases or transport authority systems.
+</div>
+{% endblock %}
+

@@ -1,0 +1,424 @@
+{% extends "base.html" %}
+{% block title %}Traffic Analytics Dashboard{% endblock %}
+{% block heading %}Traffic Analytics{% endblock %}
+{% block content %}
+<section class="welcome">
+  <div>
+    <span class="eyebrow">TRAFFIC ANALYTICS DASHBOARD</span>
+    <h2>Statistical Analysis & Reports</h2>
+    <p>Comprehensive analytics for traffic monitoring sessions with interactive charts and filters.</p>
+  </div>
+</section>
+
+<!-- Main Dashboard Grid -->
+<section class="main-grid">
+  <!-- Left Column: Statistics Cards & Traffic Density -->
+  <div class="card-column">
+    <!-- Statistics Cards -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Key Statistics</h2>
+        </div>
+      </div>
+      <div class="stats-grid">
+        <article class="stat-card stat-success">
+          <span class="stat-label">Total Vehicles</span>
+          <strong>{{ stats.vehicles|default(0) }}</strong>
+        </article>
+        <article class="stat-card stat-alert">
+          <span class="stat-label">Cars</span>
+          <strong>{{ stats.car|default(0) }}</strong>
+        </article>
+        <article class="stat-card stat-warning">
+          <span class="stat-label">Motorcycles</span>
+          <strong>{{ stats.motorcycle|default(0) }}</strong>
+        </article>
+        <article class="stat-card stat-plate">
+          <span class="stat-label">Buses & Trucks</span>
+          <strong>{{ stats.bus + stats.truck|default(0) }}</strong>
+        </article>
+        <article class="stat-card stat-success">
+          <span class="stat-label">Helmets Verified</span>
+          <strong>{{ stats.helmets|default(0) }}</strong>
+        </article>
+        <article class="stat-card stat-alert">
+          <span class="stat-label">Total Violations</span>
+          <strong>{{ stats.violations|default(0) }}</strong>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Pending Violations</span>
+          <strong>{{ stats.pending_violations|default(0) }}</strong>
+        </article>
+        <article class="stat-card stat-plate">
+          <span class="stat-label">Plates Scanned</span>
+          <strong>{{ stats.plates|default(0) }}</strong>
+        </article>
+      </div>
+    </section>
+
+    <!-- Traffic Density Card -->
+    <section class="panel" id="density-card">
+      <div class="panel-head">
+        <div>
+          <h2>Traffic Density</h2>
+        </div>
+      </div>
+      {% if density_info %}
+      <div class="density-card {{ density_info.level | lower }}">
+        <div class="density-level">
+          <span>{{ density_info.level }}</span>
+        </div>
+        <div class="density-description">
+          <p>{{ density_info.description }}</p>
+        </div>
+        <div class="density-count">
+          <strong>{{ density_info.total_vehicles }}</strong> vehicles analyzed
+        </div>
+      </div>
+      {% else %}
+      <div class="density-card info">
+        <div class="density-level">UNKNOWN</div>
+        <div class="density-description">
+          <p>No sessions analyzed yet</p>
+        </div>
+        <div class="density-count">0 vehicles</div>
+      </div>
+      {% endif %}
+    </section>
+  </div>
+
+  <!-- Right Column: Charts -->
+  <div class="card-column">
+    <!-- Vehicle Category Distribution Chart -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Vehicle Category Distribution</h2>
+        </div>
+      </div>
+      <canvas id="vehicleChart" width="400" height="250"></canvas>
+    </section>
+
+    <!-- Violations by Category Chart -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Violations by Category</h2>
+        </div>
+      </div>
+      <canvas id="violationChart" width="400" height="250"></canvas>
+    </section>
+
+    <!-- Daily Traffic Trends Chart -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Daily Traffic Volume</h2>
+        </div>
+      </div>
+      <canvas id="dailyChart" width="400" height="250"></canvas>
+    </section>
+
+    <!-- Hourly Traffic Volume Chart -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Hourly Traffic Volume</h2>
+        </div>
+      </div>
+      <canvas id="hourlyChart" width="400" height="250"></canvas>
+    </section>
+  </div>
+</section>
+
+<!-- Filters Panel -->
+<section class="panel filter-panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">ANALYTICS FILTERS</span>
+      <h2>Filter Data</h2>
+    </div>
+  </div>
+  <form action="{{ url_for('analytics') }}" method="get" class="filters-form">
+    <div class="filter-group">
+      <label>Date From</label>
+      <input type="date" name="date_from" value="{{ date_from }}">
+    </div>
+    <div class="filter-group">
+      <label>Date To</label>
+      <input type="date" name="date_to" value="{{ date_to }}">
+    </div>
+    <div class="filter-group">
+      <label>Vehicle Category</label>
+      <select name="vehicle_cat" id="vehicle_cat">
+        <option value="ALL" {{ 'selected' if vehicle_cat == 'ALL' else '' }}>All Vehicles</option>
+        <option value="car" {{ 'selected' if vehicle_cat == 'car' else '' }}>Cars</option>
+        <option value="motorcycle" {{ 'selected' if vehicle_cat == 'motorcycle' else '' }}>Motorcycles</option>
+        <option value="bus" {{ 'selected' if vehicle_cat == 'bus' else '' }}>Buses</option>
+        <option value="truck" {{ 'selected' if vehicle_cat == 'truck' else '' }}>Trucks</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>Violation Type</label>
+      <select name="violation_cat" id="violation_cat">
+        <option value="ALL" {{ 'selected' if violation_cat == 'ALL' else '' }}>All Violation Types</option>
+        <option value="No Helmet Violation" {{ 'selected' if violation_cat == 'No Helmet Violation' else '' }}>No Helmet</option>
+        <option value="Triple Riding Violation" {{ 'selected' if violation_cat == 'Triple Riding Violation' else '' }}>Triple Riding</option>
+        <option value="Red Light Violation" {{ 'selected' if violation_cat == 'Red Light Violation' else '' }}>Red Light</option>
+      </select>
+    </div>
+    <div class="filter-actions">
+      <button type="submit" class="button primary">Apply Filters</button>
+      <a href="{{ url_for('analytics') }}" class="button secondary">Reset</a>
+      <a href="{{ url_for('analytics_export_pdf', date_from=date_from, date_to=date_to) }}" class="button secondary">Download PDF Report</a>
+    </div>
+  </form>
+</section>
+
+<!-- Sessions Table -->
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">PROCESSING SESSIONS</span>
+      <h2>Recent Processing Sessions {{ sessions|length }}</h2>
+    </div>
+  </div>
+
+  {% if sessions %}
+  <div class="table-responsive">
+    <table>
+      <thead>
+        <tr>
+          <th>Session</th>
+          <th>Video</th>
+          <th>Vehicles</th>
+          <th>Violations</th>
+          <th>Helmets</th>
+          <th>Plates</th>
+          <th>Status</th>
+          <th>Density</th>
+          <th>View</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in sessions %}
+        <tr class="{{ 'stat-card' if loop.index is even else 'stat-card stat-alert' }}">
+          <td><strong>{{ s.id }}</strong></td>
+          <td><strong>{{ s.source_name|truncate(30) }}</strong></td>
+          <td>{{ s.total_vehicles|default(0) }}</td>
+          <td>{{ s.total_violations|default(0) }}</td>
+          <td>{{ s.total_helmets|default(0) }}</td>
+          <td>{{ s.plates|default(0) }}</td>
+          <td><span class="status {{ s.status | lower }}">{{ s.status }}</span></td>
+          <td>
+            {% if density_info and s.id == sessions[0].id %}
+              <span class="density-badge {{ density_info.level | lower }}">{{ density_info.level }}</span>
+            {% else %}
+              <span class="muted-text">—</span>
+            {% endif %}
+          </td>
+          <td><a href="{{ url_for('session_detail', session_id=s.id) }}" class="text-link">View</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">▣</div>
+    <h3>No sessions match your filter</h3>
+    <p>Process a video or adjust your filter options to view analytics.</p>
+  </div>
+  {% endif %}
+</section>
+
+<!-- Export Section -->
+<section class="panel export-panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">EXPORT REPORTS</span>
+      <h2>Export Data</h2>
+    </div>
+  </div>
+  <div class="export-options">
+    <a href="{{ url_for('analytics_export_csv') }}" class="button secondary">
+      <span>📊</span> Export Analytics CSV
+    </a>
+    <a href="{{ url_for('violations_export_csv') }}" class="button secondary">
+      <span>📋</span> Export Violations CSV
+    </a>
+  </div>
+</section>
+
+<div class="notice">
+  <strong>Data Source:</strong> All statistics are retrieved in real-time from the SQLite database.
+  Charts update automatically when filters are applied. Export reports contain complete session data.
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  // Vehicle Category Distribution Chart
+  var vehicleCtx = document.getElementById('vehicleChart').getContext('2d');
+  var vehicleChart = new Chart(vehicleCtx, {
+    type: 'doughnut',
+    data: {
+      labels: {{ vehicle_labels | tojson }},
+      datasets: [{
+        data: {{ vehicle_data | tojson }},
+        backgroundColor: [
+          'rgba(59, 130, 246, 0.8)',
+          'rgba(236, 72, 153, 0.8)',
+          'rgba(245, 158, 66, 0.8)',
+          'rgba(34, 197, 94, 0.8)'
+        ],
+        borderColor: [
+          'rgba(59, 130, 246, 1)',
+          'rgba(236, 72, 153, 1)',
+          'rgba(245, 158, 66, 1)',
+          'rgba(34, 197, 94, 1)'
+        ],
+        borderWidth: 1
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: {
+            font: {
+              size: 12
+            }
+          }
+        },
+        tooltip: {
+          callbacks: {
+            label: function(tooltipItem) {
+              var label = tooltipItem.label || '';
+              var value = tooltipItem.parsed || 0;
+              var percentage = ((value / Object.values(vehicleChart.data.datasets[0].data).reduce((a, b) => a + b, 0)) * 100).toFixed(1);
+              return label + ': ' + value + ' (' + percentage + '%)';
+            }
+          }
+        }
+      }
+    }
+  });
+
+  // Violations by Category Chart
+  var violationCtx = document.getElementById('violationChart').getContext('2d');
+  var violationChart = new Chart(violationCtx, {
+    type: 'bar',
+    data: {
+      labels: {{ violation_labels | tojson }},
+      datasets: [{
+        label: 'Violation Count',
+        data: {{ violation_data | tojson }},
+        backgroundColor: [
+          'rgba(59, 130, 246, 0.6)',
+          'rgba(236, 72, 153, 0.6)',
+          'rgba(245, 158, 66, 0.6)'
+        ],
+        borderColor: [
+          'rgba(59, 130, 246, 1)',
+          'rgba(236, 72, 153, 1)',
+          'rgba(245, 158, 66, 1)'
+        ],
+        borderWidth: 1
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: {
+          display: false
+        },
+        tooltip: {
+          callbacks: {
+            label: function(tooltipItem) {
+              var label = tooltipItem.label || '';
+              var value = tooltipItem.parsed || 0;
+              return label + ': ' + value;
+            }
+          }
+        }
+      },
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: {
+            stepSize: 1
+          }
+        }
+      }
+    }
+  });
+
+  // Daily Traffic Trends Chart
+  var dailyCtx = document.getElementById('dailyChart').getContext('2d');
+  var dailyData = {{ daily_data | tojson }};
+  var dailyChart = new Chart(dailyCtx, {
+    type: 'line',
+    data: {
+      labels: dailyData.map(function(d) { return d.date; }),
+      datasets: [{
+        label: 'Daily Vehicle Count',
+        data: dailyData.map(function(d) { return d.total_vehicles; }),
+        borderColor: 'rgba(59, 130, 246, 1)',
+        backgroundColor: 'rgba(59, 130, 246, 0.2)',
+        tension: 0.1,
+        fill: true
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: {
+          display: false
+        }
+      },
+      scales: {
+        y: {
+          beginAtZero: true
+        }
+      }
+    }
+  });
+
+  // Hourly Traffic Volume Chart
+  var hourlyCtx = document.getElementById('hourlyChart').getContext('2d');
+  var hourlyData = {{ hourly_data | tojson }};
+  var hourlyChart = new Chart(hourlyCtx, {
+    type: 'bar',
+    data: {
+      labels: hourlyData.map(function(d) { return d.hour + ':00 (' + d.date + ')'; }),
+      datasets: [{
+        label: 'Hourly Sessions',
+        data: hourlyData.map(function(d) { return d.count; }),
+        backgroundColor: 'rgba(59, 130, 246, 0.4)',
+        borderColor: 'rgba(59, 130, 246, 1)',
+        borderWidth: 1
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: {
+          display: false
+        }
+      },
+      scales: {
+        y: {
+          beginAtZero: true
+        }
+      }
+    }
+  });
+});
+</script>
+{% endblock %}

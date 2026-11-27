@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+{% block title %}Traffic Alerts & Notifications - Phase 10{% endblock %}
+{% block heading %}Traffic Alerts & Notifications{% endblock %}
+{% block content %}
+<section class="welcome">
+  <div>
+    <span class="eyebrow">PHASE 10 - TRAFFIC ALERT SYSTEM</span>
+    <h2>Alert & Notification Dashboard</h2>
+    <p>Real-time traffic alerts with severity levels and evidence.</p>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>Alert Filters</h2>
+    </div>
+  </div>
+
+  <div class="filter-bar">
+    <div class="filter-group">
+      <label>Severity:</label>
+      <select id="severityFilter" onchange="filterAlerts()">
+        <option value="all">All Severities</option>
+        <option value="low">Low (ℹ️)</option>
+        <option value="medium">Medium (⚠️)</option>
+        <option value="high">High (⛔)</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>Status:</label>
+      <select id="statusFilter" onchange="filterAlerts()">
+        <option value="all">All Statuses</option>
+        <option value="unread">Unread 🔘</option>
+        <option value="read">Read ✓</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>Type:</label>
+      <select id="typeFilter" onchange="filterAlerts()">
+        <option value="all">All Types</option>
+        <option value="no_helmet">No Helmet</option>
+        <option value="triple_riding">Triple Riding</option>
+        <option value="red_light">Red Light</option>
+        <option value="high_density">High Density</option>
+      </select>
+    </div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>Alert History</h2>
+    </div>
+  </div>
+
+  {% if alerts %}
+  <div class="alerts-list">
+    {% for alert in alerts %}
+    <div class="alert-item {{ alert.severity | lower }}">
+      <div class="alert-header">
+        <span class="alert-type">{{ alert.violation_type }}</span>
+        <span class="alert-severity {{ alert.severity | lower }}">{{ alert.severity }}</span>
+        <span class="alert-status {{ alert.status }}">{{ alert.status }}</span>
+      </div>
+      <div class="alert-details">
+        <div class="detail-row">
+          <span>Tracking ID:</span>
+          <span>{{ alert.track_id }}</span>
+        </div>
+        <div class="detail-row">
+          <span>Timestamp:</span>
+          <span>{{ alert.timestamp_str }}</span>
+        </div>
+        {% if alert.evidence_path %}
+        <div class="detail-row">
+          <span>Evidence:</span>
+          <a href="{{ url_for('result_file', filename=alert.evidence_path.split('/')[-1]) }}" target="_blank">View</a>
+        </div>
+        {% endif %}
+      </div>
+      <div class="alert-actions">
+        <button class="btn-mini toggle-read-btn" data-alert-id="{{ alert.alert_id }}" {% if alert.status == 'read' %}disabled{% endif %}>
+          {% if alert.status == 'read' %}Unread{% else %}Read{% endif %}
+        </button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <p>No alerts found with current filters.</p>
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>Notification Settings</h2>
+    </div>
+  </div>
+
+  <div class="settings-grid">
+    <div class="setting-item">
+      <label>
+        <input type="checkbox" id="soundEnabled" onclick="toggleSound()">
+        <span>Sound notifications</span>
+      </label>
+    </div>
+    <div class="setting-item">
+      <label>
+        <input type="checkbox" id="autoRefresh" onclick="toggleRefresh()" checked>
+        <span>Auto-refresh every 30s</span>
+      </label>
+    </div>
+  </div>
+</section>
+
+<div class="back-link">
+  <a href="{{ url_for('analytics') }}" class="muted-link">← Back to Analytics</a>
+</div>
+
+<script>
+let alertsData = {{ alerts_json | safe }};
+let currentFilters = {
+    severity: 'all',
+    status: 'all',
+    type: 'all'
+};
+
+function filterAlerts() {
+    const severitySel = document.getElementById('severityFilter');
+    const statusSel = document.getElementById('statusFilter');
+    const typeSel = document.getElementById('typeFilter');
+    
+    currentFilters = {
+        severity: severitySel.value,
+        status: statusSel.value,
+        type: typeSel.value
+    };
+    
+    renderAlerts(alertsData);
+}
+
+function renderAlerts(data) {
+    const filtered = data.filter(alert => {
+        const matchesSeverity = currentFilters.severity === 'all' || alert.severity === currentFilters.severity;
+        const matchesStatus = currentFilters.status === 'all' || alert.status === currentFilters.status;
+        const matchesType = currentFilters.type === 'all' || alert.violation_type === currentFilters.type;
+        return matchesSeverity && matchesStatus && matchesType;
+    });
+    
+    const container = document.querySelector('.alerts-list');
+    if (filtered.length === 0) {
+        container.innerHTML = '<div class="empty-state"><p>No alerts found with current filters.</p></div>';
+        return;
+    }
+    
+    container.innerHTML = filtered.map(alert => {
+        const severityClass = alert.severity.toLowerCase();
+        const statusClass = alert.status;
+        let readBtn = '';
+        if (alert.status == 'read') {
+            readBtn = 'Unread';
+        } else {
+            readBtn = 'Read';
+        }
+        let disabled = '';
+        if (alert.status == 'read') {
+            disabled = 'disabled';
+        }
+        return \`<div class="alert-item \${severityClass}">\
+            <div class="alert-header">\
+                <span class="alert-type">\${alert.violation_type}</span>\
+                <span class="alert-severity \${severityClass}">\${alert.severity}</span>\
+                <span class="alert-status \${statusClass}">\${alert.status}</span>\
+            </div>\
+            <div class="alert-details">\
+                <div class="detail-row">\
+                    <span>Tracking ID:</span>\
+                    <span>\${alert.track_id}</span>\
+                </div>\
+                <div class="detail-row">\
+                    <span>Timestamp:</span>\
+                    <span>\${alert.timestamp_str}</span>\
+                </div>\
+                \${alert.evidence_path ? \`<div class="detail-row"><span>Evidence:</span> <a href=\"\${window.location.origin}/results/\${alert.evidence_path.split('/').pop()}" target="_blank">View</a></div>\` : ''}\
+            </div>\
+            <div class="alert-actions">\
+                <button class="btn-mini toggle-read-btn" data-alert-id=\"\${alert.alert_id}\" \${disabled}>\
+                    \${readBtn}\
+                </button>\
+            </div>\</div>\`
+    }).join('');
+}
+
+function toggleSound() {
+    const enabled = document.getElementById('soundEnabled').checked;
+    console.log('Sound notifications ' + (enabled ? 'enabled' : 'disabled'));
+}
+
+function toggleRefresh() {
+    console.log('Auto-refresh ' + (document.getElementById('autoRefresh').checked ? 'enabled' : 'disabled'));
+}
+
+// Initialize on page load
+document.addEventListener('DOMContentLoaded', function() {
+    renderAlerts(alertsData);
+});
+</script>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<style>
+    .alerts-list { margin-top: 20px; }
+    .alert-item { padding: 15px; margin: 10px 0; border-radius: 8px; transition: all 0.3s ease; }
+    .alert-item.low { border-left: 3px solid #a8e6cf; background: #f0f9f7; }
+    .alert-item.medium { border-left: 3px solid #ffd580; background: #fff8e1; }
+    .alert-item.high { border-left: 3px solid #fd79a8; background: #fdf2f7; }
+    .alert-item.read { opacity: 0.7; }
+    .alert-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .alert-type { font-weight: bold; color: #333; }
+    .alert-severity { padding: 3px 6px; border-radius: 3px; font-weight: bold; font-size: 12px; margin-left: 10px; }
+    .alert-severity.low { background: #a8e6cf; color: #0f5132; }
+    .alert-severity.medium { background: #ffd580; color: #856404; }
+    .alert-severity.high { background: #fd79a8; color: #721c24; }
+    .alert-status { padding: 3px 6px; border-radius: 3px; font-size: 12px; margin-left: 10px; }
+    .alert-status.unread { background: #cbd5e0; color: #4a5568; }
+    .alert-status.read { background: #e2e8f0; color: #718096; }
+    .filter-bar { background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
+    .filter-group { margin-right: 20px; }
+    .filter-group:last-child { margin-right: 0; }
+    .setting-item { margin-bottom: 15px; }
+    .setting-item input { margin-right: 5px; }
+    .btn-mini { padding: 4px 8px; font-size: 12px; }
+    .empty-state { padding: 40px; text-align: center; color: #718096; }
+</style>
+{% endblock %}

@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% block title %}Traffic Violations | SmartTraffic{% endblock %}
+{% block heading %}Traffic Violation Review &amp; Enforcement{% endblock %}
+{% block content %}
+<section class="welcome">
+  <div>
+    <span class="eyebrow">PHASE 5 · SAFETY ENFORCEMENT &amp; HUMAN VERIFICATION</span>
+    <h2>Traffic Violation Monitoring</h2>
+    <p>Automated detection of No Helmet, Triple Riding, and Red Light violations with human officer verification workflow.</p>
+  </div>
+  <a class="button primary" href="{{ url_for('upload_video') }}">＋ Scan a new video</a>
+</section>
+
+<!-- Summary Metric Cards by Category -->
+<section class="stats-grid">
+  <article class="stat-card">
+    <span class="stat-label">Total Flagged Violations</span>
+    <strong>{{ summary.total }}</strong>
+    <span class="stat-foot">Across all sessions</span>
+  </article>
+  <article class="stat-card stat-alert">
+    <span class="stat-label">No Helmet Violations</span>
+    <strong>{{ summary.categories['No Helmet Violation'] }}</strong>
+    <span class="stat-foot">Sec. 129 Motor Vehicles Act</span>
+  </article>
+  <article class="stat-card stat-warning">
+    <span class="stat-label">Triple Riding Violations</span>
+    <strong>{{ summary.categories['Triple Riding Violation'] }}</strong>
+    <span class="stat-foot">&ge; 3 riders on two-wheeler</span>
+  </article>
+  <article class="stat-card stat-alert">
+    <span class="stat-label">Red Light Violations</span>
+    <strong>{{ summary.categories['Red Light Violation'] }}</strong>
+    <span class="stat-foot">Stop line crossed on red</span>
+  </article>
+</section>
+
+<!-- Status Summary Row -->
+<section class="stats-grid stats-grid-sub">
+  <article class="stat-card stat-warning">
+    <span class="stat-label">Pending Officer Review</span>
+    <strong>{{ summary.statuses['Pending Review'] }}</strong>
+    <span class="stat-foot">Awaiting human verification</span>
+  </article>
+  <article class="stat-card stat-success">
+    <span class="stat-label">Confirmed Violations</span>
+    <strong>{{ summary.statuses['Confirmed'] }}</strong>
+    <span class="stat-foot">Verified by officer</span>
+  </article>
+  <article class="stat-card">
+    <span class="stat-label">Dismissed Cases</span>
+    <strong>{{ summary.statuses['Dismissed'] }}</strong>
+    <span class="stat-foot">Uncertain or false positive</span>
+  </article>
+  <article class="stat-card">
+    <span class="stat-label">Human Review Protocol</span>
+    <strong style="font-size: 16px; margin-top: 20px; color: var(--green);">MANDATORY</strong>
+    <span class="stat-foot">Academic safety protocol active</span>
+  </article>
+</section>
+
+<!-- Filters Panel -->
+<section class="panel filter-panel">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow">FILTER LOG</span>
+      <h2>Search &amp; Filter Violations</h2>
+    </div>
+  </div>
+  <form method="get" action="{{ url_for('traffic_violations') }}" class="filters-form">
+    <div class="filter-group">
+      <label for="type">Violation Type</label>
+      <select name="type" id="type">
+        <option value="ALL" {{ 'selected' if current_type == 'ALL' else '' }}>All Types</option>
+        <option value="No Helmet Violation" {{ 'selected' if current_type == 'No Helmet Violation' else '' }}>No Helmet</option>
+        <option value="Triple Riding Violation" {{ 'selected' if current_type == 'Triple Riding Violation' else '' }}>Triple Riding</option>
+        <option value="Red Light Violation" {{ 'selected' if current_type == 'Red Light Violation' else '' }}>Red Light</option>
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label for="status">Verification Status</label>
+      <select name="status" id="status">
+        <option value="ALL" {{ 'selected' if current_status == 'ALL' else '' }}>All Statuses</option>
+        <option value="Pending Review" {{ 'selected' if current_status == 'Pending Review' else '' }}>Pending Review</option>
+        <option value="Confirmed" {{ 'selected' if current_status == 'Confirmed' else '' }}>Confirmed</option>
+        <option value="Dismissed" {{ 'selected' if current_status == 'Dismissed' else '' }}>Dismissed</option>
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label for="date">Date</label>
+      <input type="date" name="date" id="date" value="{{ current_date }}">
+    </div>
+
+    <div class="filter-actions">
+      <button type="submit" class="button primary">Apply Filters</button>
+      <a href="{{ url_for('traffic_violations') }}" class="button secondary">Reset</a>
+    </div>
+  </form>
+</section>
+
+<!-- Violations Records Grid -->
+<section class="panel panel-violations">
+  <div class="panel-head">
+    <div>
+      <span class="eyebrow eyebrow-danger">EVIDENCE LOG</span>
+      <h2>Flagged Incident Records ({{ violations|length }})</h2>
+    </div>
+    <span class="badge warning">Human Verification Required</span>
+  </div>
+
+  {% if violations %}
+  <div class="violations-grid">
+    {% for v in violations %}
+    <div class="violation-card">
+      <div class="violation-thumb-wrap">
+        {% if v.evidence_snapshot %}
+          <img src="{{ url_for('result_file', filename=v.evidence_snapshot) }}" alt="Evidence" class="violation-thumb">
+        {% else %}
+          <div class="empty-icon">📷</div>
+        {% endif %}
+        <span class="thumb-badge">Incident #{{ v.id }}</span>
+      </div>
+
+      {% if v.plate_snapshot %}
+      <div class="violation-plate-preview">
+        <span class="preview-label">Plate Crop:</span>
+        <img src="{{ url_for('result_file', filename=v.plate_snapshot) }}" alt="Plate" class="violation-plate-img">
+      </div>
+      {% endif %}
+
+      <div class="violation-meta">
+        <div class="violation-title">
+          <span class="danger-dot">●</span>
+          <strong>{{ v.violation_type }}</strong>
+        </div>
+        <div class="violation-row"><span>Target Vehicle:</span> <strong>{{ v.vehicle_type }} #{{ v.track_id }}</strong></div>
+        <div class="violation-row">
+          <span>License Plate:</span>
+          <span class="plate-badge {{ 'plate-badge-unverified' if v.license_plate == 'UNVERIFIED' else '' }}">
+            {{ v.license_plate }}
+          </span>
+        </div>
+        <div class="violation-row"><span>Time / Frame:</span> <span>{{ v.timestamp_str }} (Frame {{ v.frame_number }})</span></div>
+        <div class="violation-row"><span>AI Confidence:</span> <strong>{{ (v.confidence * 100)|round(0) }}%</strong></div>
+        <div class="violation-row"><span>Legal Rule:</span> <span>{{ v.rule_section }}</span></div>
+        <div class="violation-row">
+          <span>Status:</span>
+          {% if v.status == 'Confirmed' %}
+            <span class="badge success">CONFIRMED</span>
+          {% elif v.status == 'Dismissed' %}
+            <span class="badge danger">DISMISSED</span>
+          {% else %}
+            <span class="badge warning">PENDING REVIEW</span>
+          {% endif %}
+        </div>
+        {% if v.notes %}
+        <div class="violation-row"><span style="font-size: 10px; color: #a0aec0;">{{ v.notes }}</span></div>
+        {% endif %}
+
+        <!-- Human Verification Actions -->
+        <div class="review-actions">
+          {% if v.status == 'Pending Review' %}
+          <form action="{{ url_for('update_status', violation_id=v.id) }}" method="post" style="display: flex; gap: 6px; width: 100%;">
+            <button type="submit" name="status" value="Confirmed" class="action-btn confirm-btn">✓ Confirm</button>
+            <button type="submit" name="status" value="Dismissed" class="action-btn dismiss-btn">✕ Dismiss</button>
+          </form>
+          {% else %}
+          <form action="{{ url_for('update_status', violation_id=v.id) }}" method="post">
+            <button type="submit" name="status" value="Pending Review" class="action-btn reset-btn">↺ Reset to Pending</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">✓</div>
+    <h3>No violations match your filter</h3>
+    <p>Upload videos or adjust your filter options to view flagged traffic incidents.</p>
+  </div>
+  {% endif %}
+</section>
+
+<div class="notice">
+  <strong>Academic Safety Protocol:</strong> Automated detections are treated strictly as unverified flags. Traffic officers must review evidence crops and confirm incidents before any violation is classified as confirmed. No external government or live penalty systems are contacted.
+</div>
+{% endblock %}
+

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel - Smart Traffic Monitoring</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <nav class="main-nav">
+        <div class="nav-left">
+            <span class="nav-eyebrow">ADMIN PANEL</span>
+            <h2>Dashboard</h2>
+        </div>
+        <div class="nav-right">
+            <span class="nav-user">Logged in as: {{ session.username if session else 'Guest' }}</span>
+            <a href="{{ url_for('logout') }}" class="nav-link">Logout</a>
+        </div>
+    </nav>
+
+    <div class="page-header">
+        <h1>Admin Panel</h1>
+    </div>
+
+    <div class="overview-section">
+        <div class="overview-grid">
+            <div class="overview-card total-users">
+                <h3>Total Users</h3>
+                <strong>{{ total_users|default(0) }}</strong>
+            </div>
+            <div class="overview-card active-sessions">
+                <h3>Active Sessions</h3>
+                <strong>{{ active_sessions|default(0) }}</strong>
+            </div>
+            <div class="overview-card total-violations">
+                <h3>Total Violations</h3>
+                <strong>{{ total_violations|default(0) }}</strong>
+            </div>
+            <div class="overview-card active-challans">
+                <h3>Active Challans</h3>
+                <strong>{{ active_challans|default(0) }}</strong>
+            </div>
+        </div>
+    </div>
+
+    <div class="panels-section">
+        <div class="panel">
+            <div class="panel-head">
+                <div>
+                    <h2>User Management</h2>
+                </div>
+            </div>
+            <div class="panel-body">
+                <p>Manage system users and their roles.</p>
+                <ul>
+                    <li>Add new users with admin or monitoring operator roles</li>
+                    <li>View user list and activity</li>
+                    <li>Reset passwords and account status</li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head">
+                <div>
+                    <h2>Monitoring Sessions</h2>
+                </div>
+            </div>
+            <div class="panel-body">
+                <p>Review active and completed processing sessions.</p>
+                <a href="{{ url_for('admin_panel') }}" class="btn-secondary">View Sessions</a>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head">
+                <div>
+                    <h2>Violation Records</h2>
+                </div>
+            </div>
+            <div class="panel-body">
+                <p>Review and manage traffic violation records.</p>
+                <a href="{{ url_for('traffic_violations') }}" class="btn-secondary">View Violations</a>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head">
+                <div>
+                    <h2>Challan Management</h2>
+                </div>
+            </div>
+            <div class="panel-body">
+                <p>Approve or reject challan records.</p>
+                <a href="{{ url_for('manage_challans') }}" class="btn-secondary">Manage Challans</a>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head">
+                <div>
+                    <h2>System Configuration</h2>
+                </div>
+            </div>
+            <div class="panel-body">
+                <p>Configure system settings and fine amounts.</p>
+                <a href="{{ url_for('system_settings') }}" class="btn-secondary">Fine Configuration</a>
+            </div>
+        </div>
+    </div>
+
+    <footer class="main-footer">
+        <p>Smart Traffic Monitoring System - Phase 11</p>
+    </footer>
+</body>
+</html>
