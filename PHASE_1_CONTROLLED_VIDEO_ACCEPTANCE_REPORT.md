@@ -1,4 +1,3 @@
-[PHASE_1_CONTROLLED_VIDEO_ACCEPTANCE_REPORT.md](https://github.com/user-attachments/files/35755876/PHASE_1_CONTROLLED_VIDEO_ACCEPTANCE_REPORT.md)
 # Phase 1: Controlled Video Acceptance Report
 
 ## AI-Based Smart Traffic Monitoring and Automated E-Challan Generation System
