@@ -952,6 +952,7 @@ def process_video(
     enable_helmet_detection=True,
     helmet_model_path=None,
     helmet_confidence=0.30,
+    violation_threshold=3,
     enable_plate_recognition=True,
     plate_model_path=None,
     plate_confidence=0.25,
@@ -1134,8 +1135,10 @@ def process_video(
     detection_total = 0
 
     two_wheeler_helmet_history = defaultdict(lambda: {
+        "_violation_threshold": 3,
         "with_helmet": 0,
         "without_helmet": 0,
+        "consecutive_without_helmet": 0,
         "best_conf": 0.0,
         "best_frame": None,
         "best_box": None,
@@ -1146,6 +1149,7 @@ def process_video(
         "plate_crop": None,
         "plate_conf": 0.0,
         "plate_status": "UNVERIFIED",
+        "violation_recorded": False,
     })
 
     vehicle_plates = {}
@@ -1250,8 +1254,15 @@ def process_video(
                         rec = two_wheeler_helmet_history[tid]
                         rec["class_name"] = tw["class_name"]
                         if h_det["is_violation"]:
-                            rec["without_helmet"] += 1
-                            active_frame_violation = True
+                            # Track without-helmet frames for this rider
+                            rec["consecutive_without_helmet"] += 1
+                            rec["without_helmet"] += 1  # Keep running counter
+                            # Check if we have enough consecutive frames to record a violation
+                            if rec["consecutive_without_helmet"] >= rec.get("_violation_threshold", 3) and not rec.get("violation_recorded", False):
+                                rec["violation_recorded"] = True
+                                active_frame_violation = True
+                            else:
+                                active_frame_violation = False
                             if h_det["conf"] > rec["best_conf"]:
                                 rec["best_conf"] = h_det["conf"]
                                 rec["best_frame"] = frame.copy()
@@ -1264,7 +1275,18 @@ def process_video(
                                 rec["timestamp"] = time_str
                                 rec["frame_idx"] = frames_processed
                         else:
-                            rec["with_helmet"] += 1
+                            # Helmet detected - if we had enough frames, mark as recorded
+                            if rec["without_helmet"] >= rec.get("_violation_threshold", 3) and not rec.get("violation_recorded", False):
+                                rec["violation_recorded"] = True
+                            # Always update best confidence from helmet detection
+                            if h_det["conf"] > rec["best_conf"]:
+                                rec["best_conf"] = h_det["conf"]
+                            # Helmet detected - reset consecutive and running counters
+                            rec["consecutive_without_helmet"] = 0
+                            rec["without_helmet"] = 0
+                            if frames_processed <= 20 or frames_processed % 50 == 0:
+                                print(f"  Frame {frames_processed}: Track {tid} counters RESET to 0 (helmet detected)")
+                        rec["with_helmet"] += 1
 
             # Step 4: number plate recognition ----------------------------
             frame_plate_detections = []
@@ -1681,7 +1703,7 @@ def process_video(
                 ]
                 if c_name in ("motorcycle", "bicycle") and tid in two_wheeler_helmet_history:
                     hist = two_wheeler_helmet_history[tid]
-                    if hist["without_helmet"] > 0:
+                    if hist["violation_recorded"]:
                         box_color = (0, 0, 230)
                         label_text = f"M/Cycle #{tid} [NO HELMET]"
                         if plate_info:
@@ -1787,7 +1809,7 @@ def process_video(
 
     compliant_helmets_count = 0
     for tid, info in two_wheeler_helmet_history.items():
-        if info["without_helmet"] > 0:
+        if info.get("violation_recorded", False):
             if (tid, "No Helmet Violation") not in registered_violations:
                 snap_path = None
                 if (info["best_frame"] is not None and info["best_box"] is not None
