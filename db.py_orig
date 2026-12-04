@@ -1,0 +1,569 @@
+import sqlite3
+import json
+import os
+from pathlib import Path
+from datetime import datetime, timedelta
+
+DB_PATH = Path(__file__).resolve().parent / "traffic.db"
+
+
+def connect():
+    connection = sqlite3.connect(DB_PATH)
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def init_db():
+    """
+    Initialize the database and ensure all required tables exist.
+    Includes Phases 1-6 tables and ongoing usage.
+    """
+    with connect() as conn:
+        # Phase 1-2 Table: Processing sessions
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS processing_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_name TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                total_vehicles INTEGER NOT NULL DEFAULT 0,
+                counts_json TEXT NOT NULL DEFAULT '{}',
+                output_name TEXT,
+                status TEXT NOT NULL,
+                message TEXT,
+                total_helmets INTEGER DEFAULT 0,
+                total_violations INTEGER DEFAULT 0,
+                violations_json TEXT DEFAULT '[]',
+                total_plates INTEGER DEFAULT 0,
+                plates_json TEXT DEFAULT '[]'
+            )
+        """)
+
+        # Migration: Ensure Phase 3 & 4 columns exist in processing_sessions
+        cursor = conn.execute("PRAGMA table_info(processing_sessions)")
+        existing_cols = {row["name"] for row in cursor.fetchall()}
+        if "total_helmets" not in existing_cols:
+            conn.execute("ALTER TABLE processing_sessions ADD COLUMN total_helmets INTEGER DEFAULT 0")
+        if "total_violations" not in existing_cols:
+            conn.execute("ALTER TABLE processing_sessions ADD COLUMN total_violations INTEGER DEFAULT 0")
+        if "violations_json" not in existing_cols:
+            conn.execute("ALTER TABLE processing_sessions ADD COLUMN violations_json TEXT DEFAULT '[]'")
+        if "total_plates" not in existing_cols:
+            conn.execute("ALTER TABLE processing_sessions ADD COLUMN total_plates INTEGER DEFAULT 0")
+        if "plates_json" not in existing_cols:
+            conn.execute("ALTER TABLE processing_sessions ADD COLUMN plates_json TEXT DEFAULT '[]'")
+
+        # Phase 4 Table: Number Plate Records
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS number_plates (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id INTEGER,
+                source_name TEXT NOT NULL,
+                track_id INTEGER,
+                vehicle_type TEXT,
+                plate_text TEXT NOT NULL,
+                confidence REAL DEFAULT 0.0,
+                status TEXT NOT NULL,
+                snapshot_path TEXT,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (session_id) REFERENCES processing_sessions(id)
+            )
+        """)
+
+        # Phase 5 Table: Dedicated Traffic Violations Table
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS traffic_violations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id INTEGER,
+                source_name TEXT NOT NULL,
+                track_id INTEGER NOT NULL,
+                vehicle_type TEXT NOT NULL,
+                license_plate TEXT NOT NULL DEFAULT 'UNVERIFIED',
+                plate_snapshot TEXT,
+                violation_type TEXT NOT NULL,
+                rule_section TEXT NOT NULL,
+                confidence REAL NOT NULL DEFAULT 0.0,
+                status TEXT NOT NULL DEFAULT 'Pending Review',
+                evidence_snapshot TEXT NOT NULL,
+                timestamp_str TEXT NOT NULL,
+                frame_number INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                notes TEXT DEFAULT '',
+                fine_amount INTEGER NOT NULL DEFAULT 1000,
+                UNIQUE(session_id, track_id, violation_type),
+                FOREIGN KEY (session_id) REFERENCES processing_sessions(id)
+            )
+        """)
+
+        # Phase 6 Table: Demo E-Challan Records
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS challans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                challan_no TEXT NOT NULL UNIQUE,
+                session_id INTEGER,
+                violation_id INTEGER,
+                source_name TEXT NOT NULL,
+                track_id INTEGER NOT NULL,
+                vehicle_type TEXT NOT NULL,
+                license_plate TEXT NOT NULL DEFAULT 'UNVERIFIED',
+                violation_type TEXT NOT NULL,
+                rule_section TEXT NOT NULL,
+                fine_amount INTEGER NOT NULL DEFAULT 1000,
+                status TEXT NOT NULL DEFAULT 'Pending',
+                evidence_snapshot TEXT NOT NULL,
+                plate_snapshot TEXT,
+                created_at TEXT NOT NULL,
+                due_date TEXT NOT NULL,
+                location TEXT NOT NULL DEFAULT 'Junction Cam-01, Sector 4',
+                FOREIGN KEY (violation_id) REFERENCES traffic_violations(id),
+                FOREIGN KEY (session_id) REFERENCES processing_sessions(id),
+                UNIQUE(violation_id, status)
+            )
+        """)
+
+        # Ensure violation_id column exists in challans (for older databases)
+        try:
+            conn.execute("ALTER TABLE challans ADD COLUMN violation_id INTEGER")
+        except sqlite3.OperationalError:
+            pass
+
+        # Update status from 'Unpaid'/'Pending Review' to just 'Pending' for new schema
+        try:
+            conn.execute("UPDATE challans SET status = 'Pending' WHERE status IN ('Unpaid', 'Pending Review')")
+        except sqlite3.OperationalError:
+            pass
+
+        # Add index for faster lookups
+        try:
+            conn.execute("CREATE INDEX idx_challans_violation_id ON challans(violation_id)")
+        except sqlite3.OperationalError:
+            pass
+
+        try:
+            conn.execute("CREATE INDEX idx_challans_status ON challans(status)")
+        except sqlite3.OperationalError:
+            pass
+
+        # Traffic density thresholds configuration
+        # These are configurable per session or global settings
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS traffic_density_config (
+                id INTEGER PRIMARY KEY DEFAULT 1,
+                low_threshold INTEGER DEFAULT 30,
+                medium_threshold INTEGER DEFAULT 70,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        # Set default config if not exists
+        try:
+            conn.execute("INSERT INTO traffic_density_config (low_threshold, medium_threshold) VALUES (30, 70)")
+        except sqlite3.IntegrityError:
+            # Already exists
+            pass
+
+    conn.close()
+
+
+# --- Analytics & Reporting Functions ---
+
+def get_processing_sessions(limit=50, violation_type=None, status=None, date_from=None, date_to=None):
+    """
+    Retrieve processing sessions with optional filters.
+    Returns sessions with parsed counts and violation data.
+    """
+    query = """SELECT ps.*, 
+                       json_extract(ps.counts_json, '$.car') as car_count,
+                       json_extract(ps.counts_json, '$.motorcycle') as motorcycle_count,
+                       json_extract(ps.counts_json, '$.bus') as bus_count,
+                       json_extract(ps.counts_json, '$.truck') as truck_count
+                FROM processing_sessions ps WHERE 1=1"""
+    params = []
+
+    if violation_type:
+        # Filter sessions that have this violation type
+        query += " AND ps.total_violations > 0"
+        params.append(violation_type)
+
+    if status:
+        query += " AND ps.status = ?"
+        params.append(status)
+
+    if date_from:
+        query += " AND ps.created_at >= ?"
+        params.append(date_from)
+
+    if date_to:
+        query += " AND ps.created_at <= ?"
+        params.append(date_to)
+
+    query += " ORDER BY ps.id DESC LIMIT ?"
+    params.append(limit)
+
+    with connect() as conn:
+        rows = conn.execute(query, params).fetchall()
+
+    sessions = []
+    for row in rows:
+        counts = json.loads(row["counts_json"] or "{}")
+        session_data = dict(row)
+        session_data["counts"] = {
+            "car": int(counts.get("car", 0)),
+            "motorcycle": int(counts.get("motorcycle", 0)),
+            "bus": int(counts.get("bus", 0)),
+            "truck": int(counts.get("truck", 0)),
+        }
+        session_data["total_vehicles"] = int(row["total_vehicles"] or 0)
+        session_data["total_helmets"] = int(row["total_helmets"] or 0)
+        session_data["total_violations"] = int(row["total_violations"] or 0)
+        session_data["violations"] = json.loads(row["violations_json"] or "[]")
+        sessions.append(session_data)
+
+    return sessions
+
+
+def get_traffic_violations(violation_type=None, status=None, date_from=None, date_to=None, limit=100):
+    """
+    Retrieve traffic violations with optional filters.
+    """
+    query = "SELECT * FROM traffic_violations WHERE 1=1"
+    params = []
+
+    if violation_type and violation_type != "ALL":
+        query += " AND violation_type = ?"
+        params.append(violation_type)
+
+    if status and status != "ALL":
+        query += " AND status = ?"
+        params.append(status)
+
+    if date_from:
+        query += " AND created_at >= ?"
+        params.append(date_from)
+
+    if date_to:
+        query += " AND created_at <= ?"
+        params.append(date_to)
+
+    query += " ORDER BY id DESC LIMIT ?"
+    params.append(limit)
+
+    with connect() as conn:
+        rows = conn.execute(query, tuple(params)).fetchall()
+
+    return [dict(r) for r in rows]
+
+
+def get_challans(violation_type=None, status=None, date_from=None, date_to=None, limit=100):
+    """
+    Retrieve challan records with optional filters.
+    """
+    query = "SELECT c.*, t.violation_type as tv_violation_type FROM challans c LEFT JOIN traffic_violations t ON c.violation_id = t.id WHERE 1=1"
+    params = []
+
+    if violation_type and violation_type != "ALL":
+        query += " AND c.violation_type = ?"
+        params.append(violation_type)
+
+    if status and status != "ALL":
+        query += " AND c.status = ?"
+        params.append(status)
+
+    if date_from:
+        query += " AND c.created_at >= ?"
+        params.append(date_from)
+
+    if date_to:
+        query += " AND c.created_at <= ?"
+        params.append(date_to)
+
+    query += " ORDER BY c.id DESC LIMIT ?"
+    params.append(limit)
+
+    with connect() as conn:
+        rows = conn.execute(query, tuple(params)).fetchall()
+
+    return [dict(r) for r in rows]
+
+
+def get_vehicle_category_counts():
+    """
+    Get vehicle type counts from number_plates and processing_sessions.
+    Returns counts for car, motorcycle, bus, truck.
+    """
+    with connect() as conn:
+        # From number_plates
+        plate_counts = conn.execute("""
+            SELECT vehicle_type, COUNT(*) as count 
+            FROM number_plates 
+            WHERE vehicle_type IS NOT NULL 
+            GROUP BY vehicle_type
+        """).fetchall()
+
+        # Initialize counts
+        counts = {"car": 0, "motorcycle": 0, "bus": 0, "truck": 0}
+
+        # From number_plates
+        for row in plate_counts:
+            vt = row["vehicle_type"].lower().strip()
+            if vt in counts:
+                counts[vt] = row["count"]
+
+        # Also add from processing_sessions counts_json
+        sessions = conn.execute("""
+            SELECT counts_json FROM processing_sessions WHERE status='completed'
+        """).fetchall()
+        for row in sessions:
+            try:
+                counts_data = json.loads(row["counts_json"] or "{}")
+                for k in counts:
+                    if k in counts_data:
+                        counts[k] += int(counts_data[k])
+            except (json.JSONDecodeError, ValueError, TypeError):
+                continue
+
+    return counts
+
+
+def get_violation_category_counts():
+    """
+    Get violation type counts from traffic_violations and challans.
+    """
+    with connect() as conn:
+        # From traffic_violations
+        vio_rows = conn.execute("""
+            SELECT violation_type, COUNT(*) as count 
+            FROM traffic_violations 
+            WHERE violation_type IS NOT NULL
+            GROUP BY violation_type
+        """).fetchall()
+
+        # Initialize counts
+        counts = {
+            "No Helmet Violation": 0,
+            "Triple Riding Violation": 0,
+            "Red Light Violation": 0,
+        }
+
+        # From traffic_violations
+        for row in vio_rows:
+            vt = row["violation_type"]
+            if vt in counts:
+                counts[v] = row["count"]  # BUG: should be counts[vt] += row["count"]
+
+        # From challans
+        chan_rows = conn.execute("""
+            SELECT violation_type, COUNT(*) as count 
+            FROM challans 
+            WHERE violation_type IS NOT NULL
+            GROUP BY violation_type
+        """).fetchall()
+        for row in chan_rows:
+            vt = row["violation_type"]
+            if vt in counts:
+                counts[vt] += row["count"]
+
+    return counts
+
+
+def get_hourly_traffic_data(date_from=None, date_to=None):
+    """
+    Get hourly traffic volume from processing sessions.
+    Returns list of {hour, count} dicts.
+    """
+    with connect() as conn:
+        query = """
+            SELECT DATE(created_at) as the_date, 
+                   STRFTIME('%H', created_at) as hour,
+                   COUNT(*) as session_count
+            FROM processing_sessions 
+            WHERE status='completed'
+        """
+        params = []
+        if date_from:
+            query += " AND created_at >= ?"
+            params.append(date_from)
+        if date_to:
+            query += " AND created_at <= ?"
+            params.append(date_to)
+        query += " GROUP BY the_date, hour ORDER BY the_date, hour"
+
+        rows = conn.execute(query, params).fetchall()
+
+    # Format: [{'hour': 'HH', 'date': 'YYYY-MM-DD', 'count': N}, ...]
+    result = []
+    for row in rows:
+        result.append({
+            "hour": row["hour"],
+            "date": row["the_date"],
+            "count": row["session_count"]
+        })
+
+    return result
+
+
+def get_daily_traffic_data(date_from=None, date_to=None):
+    """
+    Get daily traffic trends from processing sessions.
+    """
+    with connect() as conn:
+        query = """
+            SELECT DATE(created_at) as the_date, 
+                   COUNT(*) as session_count,
+                   SUM(total_vehicles) as total_vehicles
+            FROM processing_sessions 
+            WHERE status='completed'
+        """
+        params = []
+        if date_from:
+            query += " AND created_at >= ?"
+            params.append(date_from)
+        if date_to:
+            query += " AND created_at <= ?"
+            params.append(date_to)
+        query += " GROUP BY the_date ORDER BY the_date"
+
+        rows = conn.execute(query, params).fetchall()
+
+    result = []
+    for row in rows:
+        result.append({
+            "date": row["the_date"],
+            "session_count": row["session_count"],
+            "total_vehicles": row["total_vehicles"] or 0
+        })
+
+    return result
+
+
+def get_traffic_density(vehicle_count, config=None):
+    """
+    Calculate traffic density classification.
+    Returns (density_level, description) based on vehicle count and thresholds.
+    """
+    if config is None:
+        # Get default config from database
+        try:
+            with connect() as conn:
+                row = conn.execute("SELECT low_threshold, medium_threshold FROM traffic_density_config WHERE id=1").fetchone()
+                if row:
+                    config = {"low": row["low_threshold"], "medium": row["medium_threshold"]}
+                else:
+                    config = {"low": 30, "medium": 70}
+        except Exception:
+            config = {"low": 30, "medium": 70}
+
+    if vehicle_count <= config["low"]:
+        return "LOW", f"Light traffic ({vehicle_count} vehicles) - Good flow"
+    elif vehicle_count <= config["medium"]:
+        return "MEDIUM", f"Moderate traffic ({vehicle_count} vehicles) - Monitor"
+    else:
+        return "HIGH", f"Heavy traffic ({vehicle_count} vehicles) - Congestion detected"
+
+
+def get_session_traffic_density(session_id):
+    """
+    Get traffic density for a specific processing session.
+    """
+    with connect() as conn:
+        session = conn.execute("SELECT * FROM processing_sessions WHERE id=?", (session_id,)).fetchone()
+        if not session:
+            return "UNKNOWN", "Session not found", 0
+
+        total_vehicles = int(session["total_vehicles"] or 0)
+        counts_data = json.loads(session["counts_json"] or "{}")
+        car_count = int(counts_data.get("car", 0))
+        motorcycle_count = int(counts_data.get("motorcycle", 0))
+        bus_count = int(counts_data.get("bus", 0))
+        truck_count = int(counts_data.get("truck", 0))
+
+        # Use total vehicles for density
+        density_level, description = get_traffic_density(total_vehicles)
+
+        return density_level, description, total_vehicles
+
+
+def export_analytics_csv(date_from=None, date_to=None, violation_type=None):
+    """
+    Export analytics data as CSV.
+    Returns CSV string with headers and rows.
+    """
+    import csv
+    import io
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    # Get sessions data
+    sessions = get_processing_sessions(
+        limit=10000,
+        violation_type=violation_type,
+        date_from=date_from,
+        date_to=date_to
+    )
+
+    # Write header
+    writer.writerow([
+        "Session ID", "Source Name", "Date", "Total Vehicles",
+        "Cars", "Motorcycles", "Buses", "Trucks",
+        "Helmet Violations", "Total Violations", "Status"
+    ])
+
+    # Write data rows
+    for s in sessions:
+        writer.writerow([
+            s["id"],
+            s["source_name"],
+            s["created_at"],
+            s["total_vehicles"],
+            s["counts"].get("car", 0),
+            s["counts"].get("motorcycle", 0),
+            s["counts"].get("bus", 0),
+            s["counts"].get("truck", 0),
+            s["total_helmets"],
+            s["total_violations"],
+            s["status"]
+        ])
+
+    return output.getvalue()
+
+
+def export_violations_csv(date_from=None, date_to=None, violation_type=None):
+    """
+    Export violations data as CSV.
+    """
+    import csv
+    import io
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    violations = get_traffic_violations(
+        violation_type=violation_type,
+        date_from=date_from,
+        date_to=date_to,
+        limit=10000
+    )
+
+    # Write header
+    writer.writerow([
+        "Violation ID", "Session ID", "Track ID", "Vehicle Type",
+        "License Plate", "Violation Type", "Status", "Confidence",
+        "Timestamp", "Frame", "Created At"
+    ])
+
+    # Write data rows
+    for v in violations:
+        writer.writerow([
+            v["id"],
+            v["session_id"],
+            v["track_id"],
+            v["vehicle_type"],
+            v["license_plate"],
+            v["violation_type"],
+            v["status"],
+            v["confidence"],
+            v["timestamp_str"],
+            v["frame_number"],
+            v["created_at"]
+        ])
+
+    return output.getvalue()
