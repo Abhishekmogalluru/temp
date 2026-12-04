@@ -202,14 +202,25 @@ def save_session(source_name, total, counts, output_name, status, message="",
             try:
                 conn.execute("INSERT OR IGNORE INTO traffic_violations "
                              "(session_id, source_name, track_id, vehicle_type, license_plate, plate_snapshot, violation_type, rule_section, confidence, status, evidence_snapshot, timestamp_str, frame_number, created_at, notes, fine_amount) "
-                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                              (session_id, source_name, int(v.get("track_id", 0)), v.get("vehicle_type", "Vehicle"),
                               v.get("license_plate", "UNVERIFIED"), v.get("plate_snapshot"), v_type, rule,
                               float(v.get("conf", 0.75)), v.get("status", "Pending Review"),
-                              v.get("snapshot", ""), v.get("time_str", "00:00"), int(v.get("frame", 0)), created_at,
+                              v.get("snapshot") or "", v.get("time_str", "00:00"), int(v.get("frame", 0)), created_at,
                               v.get("notes", ""), int(v.get("fine_amount", 1000))))
-            except Exception:
-                pass
+                # Also insert into helmet_violations table if this is a helmet violation
+                if "Helmet" in v_type:
+                    conn.execute("INSERT INTO helmet_violations "
+                                 "(track_id, session_id, vehicle_type, violation_type, confidence, timestamp_str, frame_number, evidence_snapshot, status, created_at) "
+                                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                 (int(v.get("track_id", 0)), session_id, v.get("vehicle_type", "Vehicle"),
+                                  v.get("violation_type", "No Helmet Violation"),
+                                  float(v.get("conf", 0.75)), v.get("time_str", "00:00"), int(v.get("frame", 0)),
+                                  v.get("snapshot") or "", v.get("status", "Pending Review"), created_at))
+            except sqlite3.IntegrityError as e:
+                raise
+            except Exception as e:
+                raise
         conn.commit()
         return session_id
     finally:
@@ -1478,3 +1489,47 @@ def update_emergency_vehicle_status(vehicle_id, status):
         return conn.total_changes > 0
     finally:
         conn.close()
+\
+def get_helmet_violations(filter_type=None):
+    """Get helmet violations from database, optionally filtered by type.
+    
+    Args:
+        filter_type: Optional violation type filter (e.g., 'No Helmet Violation')
+    
+    Returns:
+        List of dicts with helmet violation records
+    """
+    conn = connect()
+    cursor = conn.cursor()
+    if filter_type:
+        cursor.execute(
+            'SELECT id, track_id, session_id, vehicle_type, violation_type, confidence, '
+            'timestamp_str, frame_number, evidence_snapshot, status, created_at '
+            'FROM helmet_violations WHERE violation_type = ?',
+            (filter_type,)
+        )
+    else:
+        cursor.execute(
+            'SELECT id, track_id, session_id, vehicle_type, violation_type, confidence, '
+            'timestamp_str, frame_number, evidence_snapshot, status, created_at '
+            'FROM helmet_violations'
+        )
+    rows = cursor.fetchall()
+    conn.close()
+    
+    results = []
+    for row in rows:
+        results.append({
+            'id': row[0],
+            'track_id': row[1],
+            'session_id': row[2],
+            'vehicle_type': row[3],
+            'violation_type': row[4],
+            'confidence': row[5],
+            'timestamp_str': row[6],
+            'frame_number': row[7],
+            'evidence_snapshot': row[8],
+            'status': row[9],
+            'created_at': row[10]
+        })
+    return results
